@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dominion Apex - Admin Support Queue</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-300 p-8">
+    <div class="flex justify-between items-center mb-8 border-b border-slate-700 pb-4">
+        <h1 class="text-3xl font-bold text-emerald-400">ADMINISTRATION CONSOLE</h1>
+        <div class="flex gap-4">
+            <button onclick="switchTab('support')" id="btn-support" class="bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-500">Support Queue</button>
+            <button onclick="switchTab('cheat')" id="btn-cheat" class="bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600">Cheat Tracing</button>
+        </div>
+    </div>
+    
+    <!-- Support Queue View -->
+    <div id="view-support">
+        <h2 class="text-xl font-bold text-white mb-4">Support Tickets</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="ticket-list">
+            <!-- Tickets injected here -->
+        </div>
+    </div>
+
+    <!-- Cheat Tracing View -->
+    <div id="view-cheat" style="display:none;">
+        <h2 class="text-xl font-bold text-red-400 mb-4">Suspended Players (Under Review)</h2>
+        <div class="bg-slate-800 rounded-xl overflow-hidden border border-slate-700 shadow-2xl">
+            <table class="w-full text-left">
+                <thead class="bg-slate-700">
+                    <tr>
+                        <th class="p-4 text-slate-300">Username</th>
+                        <th class="p-4 text-slate-300">User ID</th>
+                        <th class="p-4 text-slate-300">Flagged Date</th>
+                        <th class="p-4 text-slate-300">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="cheat-list" class="divide-y divide-slate-700">
+                    <!-- Cheaters injected here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // --- Tab Logic ---
+        function switchTab(tab) {
+            document.getElementById('view-support').style.display = tab === 'support' ? 'block' : 'none';
+            document.getElementById('view-cheat').style.display = tab === 'cheat' ? 'block' : 'none';
+            
+            document.getElementById('btn-support').className = tab === 'support' ? 'bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-500' : 'bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600';
+            document.getElementById('btn-cheat').className = tab === 'cheat' ? 'bg-red-600 text-white px-4 py-2 rounded font-bold hover:bg-red-500' : 'bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600';
+
+            if (tab === 'support') fetchTickets();
+            if (tab === 'cheat') fetchFlagged();
+        }
+
+        // --- Support Queue Logic ---
+        async function fetchTickets() {
+            try {
+                const res = await fetch('/api/support/tickets');
+                if (!res.ok) return;
+                
+                const tickets = await res.json();
+                const container = document.getElementById('ticket-list');
+                container.innerHTML = '';
+
+                tickets.forEach(t => {
+                    const card = document.createElement('div');
+                    card.className = `bg-slate-800 p-6 rounded-xl border-t-4 ${t.category === 'BUG' ? 'border-red-500' : 'border-emerald-500'} shadow-lg`;
+                    
+                    let metaHtml = `
+                        <div class="mt-4 p-3 bg-slate-900 rounded text-xs font-mono text-slate-400">
+                            <div>FPS: ${t.clientMetadata.fps}</div>
+                            <div>Browser: ${t.clientMetadata.browserInfo.substring(0, 30)}...</div>
+                            <div class="text-red-400 mt-1">Last Error: ${t.clientMetadata.lastJsError}</div>
+                        </div>
+                    `;
+
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-bold px-2 py-1 bg-slate-700 rounded text-white">${t.category}</span>
+                            <span class="text-xs text-slate-500">${new Date(t.createdAt).toLocaleString()}</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white mb-1">${t.subject}</h3>
+                        <div class="text-sm text-slate-400 mb-4">By: ${t.username}</div>
+                        <p class="text-sm text-slate-300 italic">"${t.message}"</p>
+                        ${metaHtml}
+                        <div class="mt-4 flex gap-2">
+                            <button onclick="updateStatus('${t._id}', 'IN_REVIEW')" class="flex-1 bg-yellow-500 text-black font-bold py-1 rounded text-sm hover:bg-yellow-400">MARK IN-REVIEW</button>
+                            <button onclick="updateStatus('${t._id}', 'RESOLVED')" class="flex-1 bg-emerald-500 text-black font-bold py-1 rounded text-sm hover:bg-emerald-400">RESOLVE</button>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            } catch (e) {}
+        }
+
+        async function updateStatus(ticketId, status) {
+            alert(`Mock: Ticket ${ticketId} status updated to ${status}.`);
+            fetchTickets();
+        }
+
+        // --- Cheat Tracing Logic ---
+        async function fetchFlagged() {
+            try {
+                const res = await fetch('/api/admin/flagged-users');
+                const users = await res.json();
+                
+                const container = document.getElementById('cheat-list');
+                
+                if (users.length === 0) {
+                    container.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-slate-500">No pending cheating reviews.</td></tr>';
+                    return;
+                }
+
+                container.innerHTML = users.map(u => `
+                    <tr class="hover:bg-slate-750 transition">
+                        <td class="p-4 font-bold text-white">${u.username}</td>
+                        <td class="p-4 text-sm font-mono text-slate-400">${u._id}</td>
+                        <td class="p-4 text-sm text-slate-400">${new Date(u.createdAt).toLocaleString()}</td>
+                        <td class="p-4 flex gap-2">
+                            <button onclick="console.log('Fetching raw Replay Logs for ' + '${u._id}')" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-sm font-bold transition">Review Logs</button>
+                            <button onclick="confirmBan('${u._id}', '${u.username}')" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1 rounded text-sm font-bold transition">Confirm Ban</button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function confirmBan(userId, username) {
+            if (!confirm(`Are you sure you want to permanently hardware ban ${username}?`)) return;
+
+            try {
+                const res = await fetch('/api/admin/ban-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId })
+                });
+
+                if (res.ok) {
+                    alert('Ban enforced.');
+                    fetchFlagged();
+                } else {
+                    alert('Failed to ban user.');
+                }
+            } catch(e) {}
+        }
+
+        fetchTickets();
+        setInterval(() => {
+            if (document.getElementById('view-support').style.display !== 'none') fetchTickets();
+            if (document.getElementById('view-cheat').style.display !== 'none') fetchFlagged();
+        }, 30000);
+    </script>
+</body>
+</html>
+创新

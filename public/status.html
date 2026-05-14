@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Server Health Monitor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=swap');
+        body { font-family: 'Space Grotesk', sans-serif; }
+        .glow-emerald { box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); }
+        .glow-amber { box-shadow: 0 0 15px rgba(245, 158, 11, 0.4); }
+        .glow-red { box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+        .stat-card { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.05); }
+    </style>
+</head>
+<body class="bg-[#0b0e14] text-slate-300 min-h-screen flex items-center justify-center p-6">
+    <div class="max-w-4xl w-full">
+        <!-- Header -->
+        <div class="flex justify-between items-end mb-12 border-b border-slate-800 pb-8">
+            <div>
+                <h1 class="text-4xl font-bold text-white tracking-tighter">INFRASTRUCTURE <span class="text-emerald-400">NEXUS</span></h1>
+                <p class="text-slate-500 uppercase text-xs tracking-widest mt-2">Real-time Global Network Health</p>
+            </div>
+            <div id="status-badge" class="px-4 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-slate-800 border border-slate-700">
+                Initializing...
+            </div>
+        </div>
+
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="stat-card p-6 rounded-2xl">
+                <div class="text-slate-500 text-xs uppercase mb-1">Global Latency</div>
+                <div id="ping-val" class="text-3xl font-bold text-white">-- ms</div>
+                <div class="w-full bg-slate-800 h-1 mt-4 rounded-full overflow-hidden">
+                    <div id="ping-bar" class="bg-emerald-400 h-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+            <div class="stat-card p-6 rounded-2xl">
+                <div class="text-slate-500 text-xs uppercase mb-1">Active Commanders</div>
+                <div id="player-count" class="text-3xl font-bold text-white">0</div>
+                <div class="text-[10px] text-emerald-400 mt-2 flex items-center">
+                    <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse mr-2"></span> LIVE CLUSTER
+                </div>
+            </div>
+            <div class="stat-card p-6 rounded-2xl">
+                <div class="text-slate-500 text-xs uppercase mb-1">DB Sync Rate</div>
+                <div id="db-latency" class="text-3xl font-bold text-white">-- ms</div>
+                <div class="text-[10px] text-slate-500 mt-2">MONGODB SHARD CLUSTER</div>
+            </div>
+        </div>
+
+        <!-- Region Pings -->
+        <div class="stat-card p-8 rounded-3xl">
+            <h3 class="text-sm font-bold text-slate-400 mb-6 uppercase tracking-widest">Regional Performance</h3>
+            <div class="space-y-4">
+                <div class="flex justify-between items-center">
+                    <span class="text-white">US East (N. Virginia)</span>
+                    <span id="ping-us" class="text-emerald-400 font-mono">-- ms</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-white">EU West (Ireland)</span>
+                    <span id="ping-eu" class="text-emerald-400 font-mono">-- ms</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 text-center text-[10px] text-slate-600 uppercase tracking-[0.2em]">
+            Last Updated: <span id="last-updated">--:--:--</span> | Auto-refreshing via Nexus API
+        </div>
+    </div>
+
+    <script src="/status-check.js"></script>
+</body>
+</html>
+创新

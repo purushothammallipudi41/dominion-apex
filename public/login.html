@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Authentication</title>
+    <style>
+        body {
+            margin: 0; padding: 0; height: 100vh;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            display: flex; justify-content: center; align-items: center;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            color: white;
+        }
+        .auth-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(20px);
+            padding: 40px;
+            border-radius: 24px;
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+        h1 { color: #00f2ff; margin-bottom: 30px; text-transform: uppercase; letter-spacing: 2px; }
+        input {
+            width: 100%;
+            padding: 15px;
+            margin-bottom: 20px;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: white;
+            box-sizing: border-box;
+            transition: border 0.3s;
+        }
+        input:focus { outline: none; border-color: #00f2ff; }
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #00f2ff, #0072ff);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        button:hover { transform: scale(1.02); filter: brightness(1.1); }
+        .toggle-link {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #94a3b8;
+            cursor: pointer;
+        }
+        .toggle-link:hover { color: #00f2ff; }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <h1 id="auth-title">Login</h1>
+        <form id="auth-form">
+            <input type="text" id="username" placeholder="Username" required>
+            <input type="password" id="password" placeholder="Password" required>
+            <button type="submit" id="submit-btn">ENTER BATTLE</button>
+        </form>
+        <p class="toggle-link" id="toggle-link">New commander? Register here</p>
+    </div>
+
+    <script src="capacitor.js"></script>
+    <script>
+        const form = document.getElementById('auth-form');
+        const title = document.getElementById('auth-title');
+        const submitBtn = document.getElementById('submit-btn');
+        const toggleLink = document.getElementById('toggle-link');
+        let isLogin = true;
+
+        toggleLink.onclick = () => {
+            isLogin = !isLogin;
+            title.innerText = isLogin ? 'Login' : 'Register';
+            submitBtn.innerText = isLogin ? 'ENTER BATTLE' : 'INITIALIZE COMMAND';
+            toggleLink.innerText = isLogin ? 'New commander? Register here' : 'Already registered? Login here';
+        };
+
+        form.onsubmit = async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
+
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                // 4. AUTOMATED HANDSHAKE STORAGE
+                if (typeof window.Capacitor !== 'undefined' && window.Capacitor.Plugins.Preferences) {
+                    const { Preferences } = window.Capacitor.Plugins;
+                    await Preferences.set({ key: 'rts_token', value: JSON.stringify(data.token) });
+                    await Preferences.set({ key: 'rts_userId', value: JSON.stringify(data.userId) });
+                } else {
+                    localStorage.setItem('rts_token', JSON.stringify(data.token));
+                    localStorage.setItem('rts_userId', JSON.stringify(data.userId));
+                }
+                window.location.href = '/';
+            } else {
+                alert(data.msg || 'Authentication failed');
+            }
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dominion Apex - Tactical HUD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #0b0e14; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; }
+
+        /* HUD Overlay Container */
+        #hud-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+            padding: 15px;
+        }
+
+        /* Top Panel - Resource Management (West Game Loop) */
+        .top-panel {
+            pointer-events: auto;
+            display: flex;
+            gap: 20px;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            padding: 10px 25px;
+            border-radius: 50px;
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            color: #e2e8f0;
+            font-weight: bold;
+            align-self: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        .resource-item span { color: #00f2ff; margin-right: 5px; }
+
+        /* Bottom Panel - Command & Selection (AoE Loop) */
+        .bottom-panel {
+            pointer-events: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 15px 30px;
+            border-radius: 20px 20px 0 0;
+            border-top: 2px solid #00f2ff;
+            height: 120px;
+            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Selection Tray */
+        #selection-tray {
+            display: flex;
+            gap: 10px;
+            min-width: 300px;
+        }
+        .unit-icon {
+            width: 50px;
+            height: 50px;
+            background: rgba(0, 242, 255, 0.1);
+            border: 1px solid #00f2ff;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #00f2ff;
+            font-size: 12px;
+        }
+
+        /* Action Commands */
+        .action-matrix {
+            display: flex;
+            gap: 15px;
+        }
+        .action-btn {
+            background: linear-gradient(135deg, #00f2ff, #0072ff);
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 0 10px rgba(0, 242, 255, 0.3);
+        }
+        .action-btn:hover { transform: scale(1.05); filter: brightness(1.2); }
+        .action-btn:active { transform: scale(0.95); }
+
+        /* Chat Styles */
+        #chat-container {
+            position: absolute;
+            bottom: 150px;
+            left: 20px;
+            width: 320px;
+            height: 200px;
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #chat-messages {
+            flex-grow: 1;
+            padding: 10px;
+            overflow-y: auto;
+            font-size: 13px;
+            color: #cbd5e1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .msg-global { color: #00f2ff; }
+        .msg-alliance { color: #44ff44; }
+        .msg-sender { font-weight: bold; margin-right: 5px; }
+
+        #chat-controls {
+            display: flex;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.3);
+        }
+        #chat-toggle {
+            background: transparent;
+            border: none;
+            color: #00f2ff;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 10px;
+            cursor: pointer;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            width: 80px;
+        }
+        #chat-input {
+            flex-grow: 1;
+            background: transparent;
+            border: none;
+            color: white;
+            padding: 10px;
+            font-size: 13px;
+        }
+        #chat-input:focus { border-color: #00f2ff; outline: none; }
+
+        /* Quest Panel */
+        #quest-panel {
+            position: absolute; right: -300px; top: 80px; width: 280px; height: 400px;
+            background: rgba(15, 23, 42, 0.95); border: 1px solid #334155; border-radius: 12px;
+            padding: 20px; transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: auto; z-index: 1000;
+        }
+        #quest-panel.open { right: 20px; }
+        .quest-item { background: #1e293b; padding: 15px; border-radius: 8px; margin-bottom: 10px; }
+        .progress-bar { width: 100%; height: 8px; background: #0f172a; border-radius: 4px; margin: 10px 0; overflow: hidden; }
+        .progress-bar div { height: 100%; background: #00f2ff; transition: width 0.3s; }
+        .claim-btn { width: 100%; padding: 8px; border: none; border-radius: 4px; background: #44ff44; color: #0f172a; font-weight: bold; cursor: pointer; }
+        .claim-btn:disabled { background: #334155; color: #94a3b8; cursor: default; }
+        #quest-open { position: absolute; right: 20px; top: 100px; padding: 10px 20px; background: #00f2ff; color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; pointer-events: auto; }
+        #quest-close { margin-top: 10px; width: 100%; background: #ff4444; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; }
+
+        /* Mailbox */
+        #mailbox-panel {
+            position: absolute; left: -400px; top: 80px; width: 350px; height: 500px;
+            background: rgba(15, 23, 42, 0.95); border: 1px solid #00f2ff; border-radius: 12px;
+            padding: 20px; transition: left 0.3s ease-out; pointer-events: auto; z-index: 1000;
+            display: flex; flex-direction: column; gap: 15px;
+        }
+        #mailbox-panel.open { left: 20px; }
+        #mail-list { flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .mail-item { background: #1e293b; padding: 10px; border-radius: 6px; border-left: 3px solid #00f2ff; }
+        .mail-item.read { border-left-color: #334155; opacity: 0.7; }
+        #mail-compose { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid #334155; padding-top: 10px; }
+        #mail-compose input, #mail-compose textarea { background: #0f172a; border: 1px solid #334155; color: white; padding: 5px; border-radius: 4px; }
+        #mail-open { position: absolute; left: 20px; top: 100px; padding: 10px 20px; background: #facc15; color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; pointer-events: auto; }
+        #mail-count { background: #ff4444; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; }
+        #mail-send-btn { background: #00f2ff; color: black; border: none; padding: 8px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        #mail-close { width: 100%; background: #ff4444; color: white; border: none; padding: 5px; border-radius: 4px; cursor: pointer; }
+
+        /* Alliance Research */
+        #research-panel {
+            position: absolute; right: -400px; top: 160px; width: 300px; height: 350px;
+            background: rgba(15, 23, 42, 0.95); border: 1px solid #facc15; border-radius: 12px;
+            padding: 20px; transition: right 0.3s ease-out; pointer-events: auto; z-index: 1000;
+        }
+        #research-panel.open { right: 20px; }
+        .progress-container { width: 100%; height: 20px; background: #0f172a; border-radius: 10px; overflow: hidden; margin: 15px 0; }
+        #research-progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #facc15, #fb923c); transition: width 0.5s ease; }
+        #research-open { position: absolute; right: 20px; top: 160px; padding: 10px 20px; background: #fb923c; color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; pointer-events: auto; }
+        .contribution-controls button { width: 100%; margin-top: 10px; background: #1e293b; color: #facc15; border: 1px solid #facc15; padding: 10px; border-radius: 6px; cursor: pointer; }
+        #research-close { width: 100%; margin-top: 20px; background: #ff4444; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; }
+
+        /* Kingdom Chronicle */
+        #chronicle-panel {
+            position: absolute; left: 50%; top: -600px; transform: translateX(-50%); width: 600px; height: 500px;
+            background: rgba(15, 23, 42, 0.98); border: 2px solid #6366f1; border-radius: 0 0 24px 24px;
+            padding: 25px; transition: top 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: auto; z-index: 7000; box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column;
+        }
+        #chronicle-panel.open { top: 0; }
+        #chronicle-list { flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 10px; }
+        .chronicle-entry { background: rgba(30, 41, 59, 0.5); padding: 15px; border-radius: 12px; border-left: 4px solid #6366f1; display: flex; align-items: center; gap: 15px; animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        .chronicle-icon { font-size: 24px; min-width: 40px; text-align: center; }
+
+        /* Mobile Optimization */
+        @media screen and (max-width: 768px) {
+            .top-panel { height: 40px; font-size: 10px; padding: 5px; gap: 10px; border-radius: 10px; align-self: flex-start; width: 100%; box-sizing: border-box; overflow-x: auto; }
+            .bottom-panel { height: auto; padding: 10px; flex-direction: column; gap: 10px; }
+            .action-matrix { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+            .action-btn { padding: 15px 5px; font-size: 11px; }
+            #selection-tray { min-width: 100%; overflow-x: auto; height: 60px; }
+        }
+    </style>
+</head>
+<body>
+
+        <!-- LiveOps Event Marquee -->
+        <div id="ActiveEventBanner" style="display:none; position:absolute; top:10px; left:50%; transform:translateX(-50%); background:linear-gradient(90deg, rgba(234,179,8,0.1), rgba(234,179,8,0.8), rgba(234,179,8,0.1)); border:1px solid #facc15; border-radius:30px; padding:5px 30px; color:#facc15; font-weight:bold; font-size:14px; text-transform:uppercase; z-index:10000; box-shadow:0 0 20px rgba(234,179,8,0.5); pointer-events:none;">
+            <span id="event-marquee-text">⚡ EVENT ACTIVE: 2x Timber Harvesting for 14h:22m</span>
+        </div>
+    <div id="hud-overlay">
+        <!-- Top Resource Panel -->
+        <div class="top-panel" id="resource-panel">
+            <div class="resource-item"><span data-i18n="wood">TIMBER:</span> <span id="timber-val">0</span></div>
+            <div class="resource-item"><span data-i18n="gold">GOLD:</span> <span id="gold-val">0</span></div>
+            <div class="resource-item"><span data-i18n="food">FOOD:</span> <span id="food-val">0</span></div>
+            <div class="resource-item"><span data-i18n="elo">ELO:</span> <span id="elo-val">1200</span></div>
+            <div class="resource-item"><button id="match-btn" style="background: #00f2ff; color: black; border: none; padding: 5px 10px; border-radius: 4px; font-weight: bold; cursor: pointer;" data-i18n="find_match">FIND MATCH</button></div>
+            <div class="resource-item"><button id="share-btn" onclick="window.shareBaseLayout()" style="background: #facc15; color: black; border: none; padding: 5px 10px; border-radius: 4px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 5px;">📸 SHARE LAYOUT</button></div>
+            <div id="battery-status" class="resource-item" style="display:none; font-size: 18px; cursor: help;">🔋</div>
+        </div>
+
+        <!-- Chat Box Overlay -->
+        <div id="chat-container">
+            <div id="voice-hud" style="background:rgba(0,0,0,0.5); padding:5px 10px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,242,255,0.2);">
+                <span id="mic-status" style="font-size:10px; color:#00f2ff; font-weight:bold;">🎤 Active Proximity Voice</span>
+                <button onclick="toggleMic()" style="background:#1e293b; border:1px solid #00f2ff; color:white; border-radius:4px; cursor:pointer; font-size:10px; padding:2px 5px;">MUTE</button>
+            </div>
+            <div id="chat-messages"></div>
+            <div id="chat-controls">
+                <button id="chat-toggle">GLOBAL</button>
+                <input type="text" id="chat-input" placeholder="Enter message..." maxlength="150">
+            </div>
+        </div>
+
+        <!-- Quest Panel Overlay -->
+        <div id="quest-panel">
+            <h3>DAILY QUESTS</h3>
+            <div id="quest-list">
+                <div class="quest-item">
+                    <span>Train 10 Units</span>
+                    <div class="progress-bar"><div id="q-units-bar" style="width: 0%"></div></div>
+                    <button class="claim-btn" onclick="claimQuest('TRAIN_10')">CLAIM 200g</button>
+                </div>
+            </div>
+            <button id="quest-close">CLOSE</button>
+        </div>
+        <button id="quest-open">QUESTS</button>
+
+        <!-- Mailbox Overlay -->
+        <div id="mailbox-panel">
+            <h3>DIPLOMATIC INBOX</h3>
+            <div id="mail-list"></div>
+            <div id="mail-compose">
+                <input type="text" id="mail-to" placeholder="To: Username">
+                <input type="text" id="mail-subject" placeholder="Subject">
+                <textarea id="mail-body" placeholder="Message..."></textarea>
+                <button id="mail-send-btn">SEND MAIL</button>
+            </div>
+            <button id="mail-close">CLOSE</button>
+        </div>
+        <button id="mail-open">MAIL <span id="mail-count" style="display:none">!</span></button>
+
+        <!-- Alliance Research Overlay -->
+        <div id="research-panel">
+            <h3>ALLIANCE RESEARCH</h3>
+            <div id="active-tech">Currently Researching: <span id="tech-name">HARDENED_WALLS</span></div>
+            <div class="progress-container">
+                <div id="research-progress-bar"></div>
+            </div>
+            <div class="contribution-controls">
+                <button id="contribute-gold">CONTRIBUTE 500 GOLD</button>
+            </div>
+            <button id="research-close">CLOSE</button>
+        </div>
+        <button id="research-open">TECH TREE</button>
+
+        <!-- Anti-Bot CAPTCHA Modal -->
+        <div id="captcha-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:20000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto;">
+            <h2 style="color:#ff4444; margin-bottom:20px;">SECURITY CHALLENGE: BOT DETECTION</h2>
+            <p style="margin-bottom:30px; text-align:center;">Click the moving target below to verify you are a human commander.<br>Failure will result in a 24-hour account suspension.</p>
+            <div id="captcha-container" style="position:relative; width:300px; height:300px; background:#1e293b; border:2px solid #00f2ff; border-radius:12px; cursor:crosshair;" onclick="failCaptcha()">
+                <div id="captcha-target" style="position:absolute; width:40px; height:40px; background:#00f2ff; border-radius:50%; box-shadow:0 0 15px #00f2ff; cursor:pointer;" onclick="event.stopPropagation(); solveCaptcha()"></div>
+            </div>
+        </div>
+
+        <!-- Rally Control Panel (Tailwind) -->
+        <div id="rally-panel" class="fixed left-1/2 -translate-x-1/2 bottom-[-400px] w-[400px] bg-slate-900/95 border-t-2 border-cyan-400 p-6 rounded-t-3xl backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[5000] shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-cyan-400 font-bold text-xl tracking-wider">RALLY COMMAND</h3>
+                <span id="target-coords" class="text-slate-400 text-xs font-mono">Target: (0,0)</span>
+            </div>
+            
+            <div class="space-y-4">
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs text-slate-300"><span>INFANTRY</span><span id="inf-val">50</span></div>
+                    <input type="range" id="inf-slider" min="0" max="100" value="50" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400" oninput="document.getElementById('inf-val').innerText = this.value">
+                </div>
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs text-slate-300"><span>CAVALRY</span><span id="cav-val">20</span></div>
+                    <input type="range" id="cav-slider" min="0" max="100" value="20" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400" oninput="document.getElementById('cav-val').innerText = this.value">
+                </div>
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs text-slate-300"><span>ARCHERS</span><span id="arc-val">30</span></div>
+                    <input type="range" id="arc-slider" min="0" max="100" value="30" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400" oninput="document.getElementById('arc-val').innerText = this.value">
+                </div>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-slate-800 flex justify-between items-center">
+                <div class="text-xs">
+                    <div class="text-slate-500">EST. ARRIVAL</div>
+                    <div class="text-white font-bold">120 SECONDS</div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="closeRally()" class="px-4 py-2 text-slate-400 hover:text-white text-sm font-bold">CANCEL</button>
+                    <button onclick="submitRally()" class="px-6 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-900 rounded-lg font-bold shadow-lg shadow-cyan-500/20 transition-all">LAUNCH</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Command Dashboard -->
+        <div class="bottom-panel">
+            <div id="selection-tray">
+                <!-- Unit icons injected here -->
+            </div>
+            
+            <div class="action-matrix">
+                <div id="tutorial-actions" style="display:flex; gap:10px;">
+                    <button id="tutorial-place-btn" class="action-btn" style="background:#059669;" onclick="tutorialPlaceBuilding()" data-i18n="place_lumber_mill">PLACE LUMBER MILL (STEP 0)</button>
+                </div>
+                <button class="action-btn" onclick="window.socket.emit('train_unit', { type: 'INFANTRY' })" data-i18n="train_infantry">TRAIN INFANTRY (50g)</button>
+                <button class="action-btn" onclick="window.socket.emit('train_unit', { type: 'ARCHER' })" data-i18n="train_archer">TRAIN ARCHER (100g)</button>
+                <button class="action-btn" onclick="window.socket.emit('train_unit', { type: 'CAVALRY' })" data-i18n="train_cavalry">TRAIN CAVALRY (200g)</button>
+            </div>
+        </div>
+        <!-- Auction House Overlay -->
+        <div id="auction-panel" class="absolute left-[-450px] top-20 w-[400px] h-[550px] bg-slate-900/95 border-r-2 border-yellow-400 p-6 rounded-r-3xl backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[5000]">
+            <h3 class="text-yellow-400 font-bold text-xl mb-4" data-i18n="global_auction_house">GLOBAL AUCTION HOUSE</h3>
+            <div id="auction-list" class="space-y-3 overflow-y-auto h-[400px]"></div>
+            <button id="auction-close" class="mt-4 w-full bg-red-500 text-white p-2 rounded">CLOSE</button>
+        </div>
+        <button id="auction-open" class="absolute left-5 top-40 bg-yellow-400 text-black p-2 rounded font-bold pointer-events-auto shadow-lg hover:scale-105 transition-transform">MARKET</button>
+
+        
+        
+        <!-- Referral Dashboard Overlay -->
+        <div id="referral-panel" style="position:absolute; right:-450px; top:120px; width:400px; background:rgba(15,23,42,0.95); border-l:2px solid #a855f7; padding:20px; border-radius:20px 0 0 20px; backdrop-filter:blur(10px); transition:all 0.5s; z-index:5000; pointer-events:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3 style="color:#a855f7; font-weight:bold; margin:0; font-size:20px;">INVITE FRIENDS</h3>
+                <button onclick="document.getElementById('referral-panel').style.right='-450px'" style="background:transparent; border:none; color:white; font-size:20px; cursor:pointer;">&times;</button>
+            </div>
+            
+            <div style="background:#1e293b; padding:15px; border-radius:8px; text-align:center; margin-bottom:20px;">
+                <span style="color:#cbd5e1; font-size:12px;">YOUR UNIQUE REFERRAL CODE:</span>
+                <div id="ref-code-display" style="color:#00f2ff; font-weight:bold; font-size:24px; font-family:monospace; margin-top:5px; letter-spacing:2px;">LOADING...</div>
+                <button onclick="copyReferralCode()" style="margin-top:10px; background:#a855f7; color:white; border:none; padding:5px 15px; border-radius:4px; font-weight:bold; cursor:pointer;">COPY CODE</button>
+            </div>
+
+            <h4 style="color:white; margin-bottom:10px; font-size:14px;">MILESTONE REWARDS</h4>
+            <div style="background:#0f172a; padding:10px; border-radius:8px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-size:12px;">
+                    <span style="color:#cbd5e1;">1. Recruit hits Town Hall 5</span>
+                    <span style="color:#facc15; font-weight:bold;">1000 GOLD</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:12px;">
+                    <span style="color:#cbd5e1;">2. Recruit reaches 1250 ELO</span>
+                    <span style="color:#00f2ff; font-weight:bold;">VETERAN SKIN</span>
+                </div>
+            </div>
+
+            <h4 style="color:white; margin-bottom:10px; font-size:14px;">YOUR RECRUITS</h4>
+            <div id="referral-list" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+                <!-- List injected here -->
+            </div>
+        </div>
+        <button id="referral-open" onclick="window.fetchReferralData(); document.getElementById('referral-panel').style.right='0px'" style="position:absolute; right:20px; top:190px; background:#a855f7; color:white; border:none; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto; z-index:4000;">INVITE FRIENDS</button>
+
+        
+        <!-- Alliance Bank Overlay -->
+        <div id="alliance-bank-panel" style="position:absolute; right:-450px; top:120px; width:400px; background:rgba(15,23,42,0.95); border-l:2px solid #eab308; padding:20px; border-radius:20px 0 0 20px; backdrop-filter:blur(10px); transition:all 0.5s; z-index:5000; pointer-events:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3 style="color:#eab308; font-weight:bold; margin:0; font-size:20px;">ALLIANCE VAULT</h3>
+                <button onclick="document.getElementById('alliance-bank-panel').style.right='-450px'" style="background:transparent; border:none; color:white; font-size:20px; cursor:pointer;">&times;</button>
+            </div>
+            
+            <div style="background:#1e293b; padding:15px; border-radius:8px; text-align:center; margin-bottom:15px;">
+                <span style="color:#cbd5e1; font-size:12px;">VAULT RESERVES:</span>
+                <div style="display:flex; justify-content:space-around; margin-top:10px;">
+                    <div><span style="color:#a1a1aa; font-size:12px;">TIMBER</span><br><span id="vault-timber" style="color:white; font-weight:bold;">0</span></div>
+                    <div><span style="color:#facc15; font-size:12px;">GOLD</span><br><span id="vault-gold" style="color:white; font-weight:bold;">0</span></div>
+                    <div><span style="color:#ef4444; font-size:12px;">FOOD</span><br><span id="vault-food" style="color:white; font-weight:bold;">0</span></div>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-bottom:15px;">
+                <button onclick="window.depositVault()" style="flex:1; background:#22c55e; color:white; border:none; padding:8px; border-radius:4px; font-weight:bold; cursor:pointer;">DEPOSIT 100 GOLD</button>
+                <button onclick="window.withdrawVault()" style="flex:1; background:#ef4444; color:white; border:none; padding:8px; border-radius:4px; font-weight:bold; cursor:pointer;">WITHDRAW 100 GOLD</button>
+            </div>
+
+            <h4 style="color:white; margin-bottom:10px; font-size:14px;">TRANSACTION LEDGER</h4>
+            <div id="vault-ledger" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; font-size:12px;">
+                <!-- List injected here -->
+            </div>
+        </div>
+        <button id="vault-open" onclick="window.fetchVault(); document.getElementById('alliance-bank-panel').style.right='0px'" style="position:absolute; right:20px; top:240px; background:#eab308; color:black; border:none; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto; z-index:4000;">🏛️ ALLIANCE VAULT</button>
+
+        <!-- Audio Mixer Overlay -->
+        <div id="AudioMixerModal" style="display:none; position:absolute; right:20px; top:280px; width:300px; background:rgba(15,23,42,0.95); border:1px solid #00f2ff; border-radius:12px; padding:20px; z-index:5000; pointer-events:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3 style="color:#00f2ff; font-weight:bold; margin:0;">AUDIO MIXER</h3>
+                <button onclick="document.getElementById('AudioMixerModal').style.display='none'" style="background:transparent; border:none; color:white; font-size:16px; cursor:pointer;">&times;</button>
+            </div>
+            
+            <div style="margin-bottom:15px;">
+                <div style="display:flex; justify-content:space-between; color:white; font-size:12px; margin-bottom:5px;">
+                    <span>MASTER</span>
+                    <span id="lbl-master">100%</span>
+                </div>
+                <input type="range" id="sliderMaster" min="0" max="1" step="0.05" value="1" style="width:100%; accent-color:#00f2ff;">
+            </div>
+
+            <div style="margin-bottom:15px;">
+                <div style="display:flex; justify-content:space-between; color:white; font-size:12px; margin-bottom:5px;">
+                    <span>MUSIC</span>
+                    <span id="lbl-music">50%</span>
+                </div>
+                <input type="range" id="sliderMusic" min="0" max="1" step="0.05" value="0.5" style="width:100%; accent-color:#00f2ff;">
+            </div>
+
+            <div style="margin-bottom:15px;">
+                <div style="display:flex; justify-content:space-between; color:white; font-size:12px; margin-bottom:5px;">
+                    <span>SFX</span>
+                    <span id="lbl-sfx">100%</span>
+                </div>
+                <input type="range" id="sliderSFX" min="0" max="1" step="0.05" value="1" style="width:100%; accent-color:#00f2ff;">
+            </div>
+        </div>
+        <button onclick="document.getElementById('AudioMixerModal').style.display='block'" style="position:absolute; right:20px; top:230px; background:#1e293b; color:#00f2ff; border:1px solid #00f2ff; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto; z-index:4000;">AUDIO MIXER</button>
+
+        <!-- Support Centre Overlay -->
+        <div id="support-panel" class="absolute right-[-450px] top-20 w-[400px] bg-slate-900/95 border-l-2 border-emerald-400 p-6 rounded-l-3xl backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[5000] shadow-2xl">
+            <h3 class="text-emerald-400 font-bold text-xl mb-4" data-i18n="support_centre">SUPPORT CENTRE</h3>
+            <div class="space-y-4">
+                <select id="support-category" class="w-full bg-slate-800 text-white p-2 rounded border border-slate-700">
+                    <option value="BUG">Bug Report</option>
+                    <option value="EXPLOIT">Report Exploit/Cheat</option>
+                    <option value="BILLING">Billing Issue</option>
+                    <option value="FEEDBACK">General Feedback</option>
+                </select>
+                <input type="text" id="support-subject" placeholder="Subject..." class="w-full bg-slate-800 text-white p-2 rounded border border-slate-700">
+                <textarea id="support-message" placeholder="Describe your issue..." class="w-full bg-slate-800 text-white p-2 rounded border border-slate-700 h-32"></textarea>
+                
+                <div class="flex gap-2">
+                    <button onclick="closeSupport()" class="w-1/3 bg-slate-700 text-white p-2 rounded hover:bg-slate-600">CANCEL</button>
+                    <button onclick="submitSupportTicket()" class="w-2/3 bg-emerald-500 text-slate-900 font-bold p-2 rounded hover:bg-emerald-400">SUBMIT TICKET</button>
+                </div>
+            </div>
+            
+            <!-- Toast Container -->
+            <div id="support-toast" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 bg-emerald-500 text-slate-900 px-4 py-2 rounded font-bold shadow-lg whitespace-nowrap">
+                Ticket Received!
+            </div>
+        </div>
+        <button id="support-open" class="absolute right-5 top-40 bg-emerald-500 text-slate-900 px-4 py-2 rounded-full font-bold pointer-events-auto shadow-lg hover:scale-105 transition-transform">?</button>
+
+        <!-- Notification Drawer -->
+        <div id="notification-drawer" class="absolute right-[-400px] top-0 w-[350px] h-full bg-slate-900/95 border-l-2 border-indigo-500 p-6 backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[6000] shadow-2xl flex flex-col">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-indigo-400 font-bold text-2xl tracking-wider" data-i18n="announcements">ANNOUNCEMENTS</h3>
+                <button onclick="closeNotifications()" class="text-slate-400 hover:text-white font-bold text-xl">&times;</button>
+            </div>
+            <div class="flex gap-2 mb-4 border-b border-slate-700 pb-2">
+                <button class="text-xs font-bold text-indigo-400 bg-slate-800 px-2 py-1 rounded">ALL</button>
+                <button class="text-xs font-bold text-slate-400 hover:text-indigo-400 px-2 py-1">PATCH NOTES</button>
+                <button class="text-xs font-bold text-slate-400 hover:text-indigo-400 px-2 py-1">EVENTS</button>
+            </div>
+            <div id="notification-list" class="flex-grow overflow-y-auto space-y-4">
+                <!-- Announcements injected here -->
+            </div>
+        </div>
+        <!-- IAP Processing Overlay -->
+        <div id="iap-processing-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:30000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto; backdrop-filter:blur(5px);">
+            <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-yellow-400 mb-6"></div>
+            <h2 class="text-yellow-400 font-bold text-2xl mb-2">Processing Transaction...</h2>
+            <p class="text-slate-400 text-sm">Do not close the app or disconnect.</p>
+        </div>
+
+        <!-- Connection Reconnection Overlay -->
+        <div id="ConnectionOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.9); z-index:40000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto; backdrop-filter:blur(10px);">
+            <div class="relative w-24 h-24 mb-6">
+                <div class="absolute inset-0 border-4 border-cyan-500/20 rounded-full"></div>
+                <div class="absolute inset-0 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+            <h2 class="text-cyan-400 font-bold text-2xl mb-2">⚠️ Connection Lost</h2>
+            <p class="text-slate-400 text-sm animate-pulse">Attempting to rejoin battle arena...</p>
+            <p id="reconnect-timer" class="text-xs text-slate-500 mt-4">Retrying in 5s</p>
+        </div>
+
+        <!-- Alliance Invite Modal -->
+        <div id="alliance-invite-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.8); z-index:50000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto; backdrop-filter:blur(5px);">
+            <div class="bg-slate-900 border border-emerald-500/30 p-10 rounded-2xl text-center shadow-2xl max-w-md">
+                <div class="text-emerald-400 text-5xl mb-6">🛡️</div>
+                <h2 class="text-white font-bold text-2xl mb-2">Alliance Invitation</h2>
+                <p id="invite-text" class="text-slate-400 text-sm mb-8">You have been invited to join the Alliance [TAG]. Accept Invite?</p>
+                <div class="flex gap-4">
+                    <button onclick="document.getElementById('alliance-invite-modal').style.display='none'" class="flex-grow py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-700">DECLINE</button>
+                    <button id="accept-invite-btn" class="flex-grow py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/20 hover:scale-105 transition-transform">ACCEPT</button>
+                </div>
+            </div>
+        </div>
+
+        <button id="notification-open" class="absolute right-5 top-5 bg-indigo-500 text-white p-2 rounded-full font-bold pointer-events-auto shadow-lg hover:scale-105 transition-transform z-[5000]">🔔</button>
+
+        <!-- Kingdom Chronicle Overlay -->
+        <div id="chronicle-panel">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h3 class="text-indigo-400 font-bold text-2xl tracking-tighter uppercase">Kingdom Chronicle</h3>
+                    <p class="text-[10px] text-slate-500 tracking-[0.3em]">Historical Archive of the Apex Realm</p>
+                </div>
+                <button onclick="document.getElementById('chronicle-panel').classList.remove('open')" class="text-slate-400 hover:text-white font-bold text-xl">&times;</button>
+            </div>
+            
+            <div class="flex gap-4 mb-4">
+                <input type="text" id="chronicle-search" placeholder="Search by Alliance Tag..." class="flex-grow bg-slate-800 border border-slate-700 text-xs p-2 rounded-lg" oninput="fetchChronicle()">
+                <select id="chronicle-filter" class="bg-slate-800 border border-slate-700 text-xs p-2 rounded-lg" onchange="fetchChronicle()">
+                    <option value="">ALL EVENTS</option>
+                    <option value="BASE_RAID">RAIDS</option>
+                    <option value="STRUCTURE_DESTROYED">DESTRUCTION</option>
+                    <option value="LARGE_TRADE">TRADE</option>
+                </select>
+            </div>
+
+            <div id="chronicle-list">
+                <!-- Logs injected here -->
+            </div>
+        </div>
+        <button onclick="document.getElementById('chronicle-panel').classList.toggle('open'); fetchChronicle();" class="absolute left-1/2 -translate-x-1/2 top-[60px] bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold px-4 py-1 rounded-full shadow-lg transition-all border border-indigo-400/30 pointer-events-auto z-[4000]">📜 VIEW CHRONICLE</button>
+
+    </div>
+
+    <div id="mobilePreloader" style="position:fixed; top:0; left:0; width:100%; height:100%; background:#0b0e14; z-index:9999; display:flex; flex-direction:column; align-items:center; justify-content:center; transition: opacity 0.8s ease-out;">
+        <div class="mb-8 relative">
+            <div class="w-32 h-32 border-4 border-cyan-500/10 rounded-full"></div>
+            <div class="absolute inset-0 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+            <div class="absolute inset-0 flex items-center justify-center text-cyan-400 font-bold text-xl" id="preloadPercent">0%</div>
+        </div>
+        <h1 class="text-white font-bold text-3xl tracking-widest uppercase mb-2">Dominion Apex</h1>
+        <p class="text-slate-500 text-xs tracking-[0.4em] uppercase mb-12">Synchronizing Tactical Assets</p>
+        
+        <div class="w-64 h-1.5 bg-slate-800 rounded-full overflow-hidden mb-4">
+            <div id="preloadProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <p id="preloadCounter" class="text-cyan-500/60 font-mono text-[10px]">Loading Assets... (0/0)</p>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="audioEngine.js"></script>
+    <script src="game.js"></script>
+    <script>
+        window.addEventListener('click', () => {
+            if (typeof triggerUiTap === 'function') triggerUiTap();
+            if (audioEngine.ctx.state === 'suspended') {
+                audioEngine.ctx.resume();
+                audioEngine.loadAssets().then(() => {
+                    audioEngine.playBackgroundMusic('ambient_town');
+                });
+            }
+        }, { once: true });
+    </script>
+
+    <!-- Language Switcher -->
+    <div style="position: absolute; bottom: 20px; left: 20px; z-index: 10000; display: flex; gap: 5px;">
+        <button onclick="window.switchLanguage('en')" style="background:#1e293b; color:white; border:1px solid #00f2ff; padding:5px 10px; border-radius:4px; cursor:pointer;">EN</button>
+        <button onclick="window.switchLanguage('es')" style="background:#1e293b; color:white; border:1px solid #00f2ff; padding:5px 10px; border-radius:4px; cursor:pointer;">ES</button>
+        <button onclick="window.switchLanguage('zh')" style="background:#1e293b; color:white; border:1px solid #00f2ff; padding:5px 10px; border-radius:4px; cursor:pointer;">中文</button>
+    </div>
+
+</body>
+</html>
+创新

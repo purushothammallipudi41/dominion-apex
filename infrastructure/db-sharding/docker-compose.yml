@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # Config Server Replica Set
+  configsvr:
+    image: mongo:6.0
+    container_name: rts_configsvr
+    command: mongod --configsvr --replSet configRS --bind_ip_all
+    ports:
+      - "27019:27019"
+    volumes:
+      - configsvr_data:/data/db
+    networks:
+      - mongo-shard-net
+
+  # Shard 1 Replica Set
+  shard1:
+    image: mongo:6.0
+    container_name: rts_shard1
+    command: mongod --shardsvr --replSet shard1RS --bind_ip_all
+    ports:
+      - "27020:27018"
+    volumes:
+      - shard1_data:/data/db
+    networks:
+      - mongo-shard-net
+
+  # Shard 2 Replica Set
+  shard2:
+    image: mongo:6.0
+    container_name: rts_shard2
+    command: mongod --shardsvr --replSet shard2RS --bind_ip_all
+    ports:
+      - "27021:27018"
+    volumes:
+      - shard2_data:/data/db
+    networks:
+      - mongo-shard-net
+
+  # Mongos Router
+  mongos:
+    image: mongo:6.0
+    container_name: rts_mongos
+    command: mongos --configdb configRS/configsvr:27019 --bind_ip_all
+    ports:
+      - "27017:27017"
+    depends_on:
+      - configsvr
+      - shard1
+      - shard2
+    networks:
+      - mongo-shard-net
+
+networks:
+  mongo-shard-net:
+    driver: bridge
+
+volumes:
+  configsvr_data:
+  shard1_data:
+  shard2_data:
+创新

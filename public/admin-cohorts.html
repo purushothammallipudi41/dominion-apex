@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Cohort Retention BI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0b0e14; color: #cbd5e1; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        /* Shaded Cohort Cells */
+        .retention-cell {
+            padding: 15px;
+            text-align: center;
+            font-weight: bold;
+            color: #0b0e14;
+            border-radius: 6px;
+            transition: transform 0.2s;
+        }
+        .retention-cell:hover { transform: scale(1.05); }
+
+        /* Dynamic Colors based on retention % */
+        .r-high { background-color: #22c55e; } /* > 40% */
+        .r-med-high { background-color: #84cc16; } /* > 25% */
+        .r-med { background-color: #eab308; } /* > 15% */
+        .r-low { background-color: #f97316; } /* > 5% */
+        .r-critical { background-color: #ef4444; color: white; } /* < 5% */
+    </style>
+</head>
+<body class="p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold text-cyan-400">📊 Player Cohort Retention Matrix</h1>
+            <button onclick="window.location.href='/'" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Back to Game</button>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden">
+            <table class="w-full text-left">
+                <thead class="bg-slate-800 border-b border-slate-700">
+                    <tr>
+                        <th class="p-4 text-slate-300">Cohort Week</th>
+                        <th class="p-4 text-slate-300">Total Recruits</th>
+                        <th class="p-4 text-slate-300">Day 1 Retention</th>
+                        <th class="p-4 text-slate-300">Day 7 Retention</th>
+                        <th class="p-4 text-slate-300">Day 30 Retention</th>
+                    </tr>
+                </thead>
+                <tbody id="cohort-matrix-body" class="divide-y divide-slate-800">
+                    <!-- Dynamic Rows Injected Here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Security Gate
+        const token = localStorage.getItem('rts_token');
+        const role = localStorage.getItem('rts_role'); // Assuming role was saved on login
+
+        // Quick frontend role check before fetching
+        // If the backend /api/admin/cohort-report enforces roles, it will reject anyway
+        if (!token) {
+            alert('UNAUTHORIZED: No Session Detected.');
+            window.location.href = '/login.html';
+        }
+
+        function getColorClass(percentage) {
+            if (percentage >= 40) return 'r-high';
+            if (percentage >= 25) return 'r-med-high';
+            if (percentage >= 15) return 'r-med';
+            if (percentage >= 5) return 'r-low';
+            return 'r-critical';
+        }
+
+        async function loadCohortData() {
+            try {
+                const tbody = document.getElementById('cohort-matrix-body');
+                tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-cyan-400 animate-pulse">Running Aggregation Pipeline...</td></tr>';
+
+                const res = await fetch('/api/admin/cohort-report', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.status === 403 || res.status === 401) {
+                    alert('ACCESS DENIED: Administrator privileges required.');
+                    window.location.href = '/';
+                    return;
+                }
+
+                if (!res.ok) throw new Error('Data fetch failed');
+                
+                const data = await res.json();
+                
+                if (data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-slate-500">No cohort data generated yet.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = data.map(cohort => `
+                    <tr class="hover:bg-slate-800/50 transition-colors">
+                        <td class="p-4 font-mono font-bold text-white">${cohort.cohortWeek}</td>
+                        <td class="p-4 text-slate-300 font-bold">${cohort.totalUsers.toLocaleString()} Users</td>
+                        <td class="p-4"><div class="retention-cell ${getColorClass(cohort.d1)}">${cohort.d1}%</div></td>
+                        <td class="p-4"><div class="retention-cell ${getColorClass(cohort.d7)}">${cohort.d7}%</div></td>
+                        <td class="p-4"><div class="retention-cell ${getColorClass(cohort.d30)}">${cohort.d30}%</div></td>
+                    </tr>
+                `).join('');
+
+            } catch (err) {
+                console.error('[BI Dashboard] Pipeline Error:', err);
+                document.getElementById('cohort-matrix-body').innerHTML = `<tr><td colspan="5" class="p-8 text-center text-red-500">Error computing telemetry aggregations.</td></tr>`;
+            }
+        }
+
+        // Initialize Fetch Loop
+        loadCohortData();
+        
+        // Auto-refresh the report every 5 minutes for live monitoring
+        setInterval(loadCohortData, 300000);
+    </script>
+</body>
+</html>
+创新

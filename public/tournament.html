@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dominion Apex - Alliance War Brackets</title>
+    <style>
+        body { background: #0b0e14; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; padding: 40px; }
+        .bracket-container { display: flex; gap: 50px; justify-content: center; }
+        .round { display: flex; flex-direction: column; justify-content: space-around; gap: 20px; }
+        .match { background: #1e293b; border: 1px solid #00f2ff; padding: 15px; border-radius: 8px; width: 200px; text-align: center; }
+        .alliance-a, .alliance-b { padding: 5px; margin: 5px 0; border-radius: 4px; }
+        .winner { background: #059669; color: white; }
+        .spectate-btn { background: #facc15; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        h1 { text-align: center; color: #00f2ff; }
+    </style>
+</head>
+<body>
+
+    <!-- Wagering Viewer Overlay -->
+    <div id="betting-panel" style="position:fixed; bottom:20px; right:20px; width:350px; background:rgba(15,23,42,0.95); border:1px solid #facc15; border-radius:12px; padding:20px; box-shadow:0 0 20px rgba(234,179,8,0.3); display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h3 style="color:#facc15; margin:0;">💰 LIVE WAGERS</h3>
+            <button onclick="document.getElementById('betting-panel').style.display='none'" style="background:transparent; border:none; color:white; font-size:16px; cursor:pointer;">&times;</button>
+        </div>
+        
+        <div id="betting-content">
+            <div style="text-align:center; color:#cbd5e1; font-size:14px; margin-bottom:15px;">Select a match from the bracket to place a bet.</div>
+        </div>
+    </div>
+
+    <h1>WEEKEND WAR: ALLIANCE TOURNAMENT</h1>
+    <div id="brackets" class="bracket-container"></div>
+
+    <script>
+        
+        let activeTournamentId = null;
+
+        async function fetchBrackets() {
+            const res = await fetch('/api/tournament/brackets');
+            const data = await res.json();
+            activeTournamentId = data._id;
+            renderBrackets(data.brackets);
+        }
+
+        function openBettingPanel(matchId, allianceA, allianceB) {
+            document.getElementById('betting-panel').style.display = 'block';
+            const content = document.getElementById('betting-content');
+            
+            // Generate Random/Placeholder Odds (Would normally fetch from /api/betting/odds/matchId)
+            const mockOddsA = (Math.random() * 2 + 1.1).toFixed(2);
+            const mockOddsB = (Math.random() * 2 + 1.1).toFixed(2);
+
+            content.innerHTML = `
+                <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                    <button onclick="placeBet('${matchId}', '${allianceA}', 100)" style="flex:1; margin-right:5px; background:#1e293b; border:1px solid #00f2ff; color:white; padding:10px; cursor:pointer;">
+                        ${allianceA} <br> <span style="color:#facc15;">${mockOddsA}x</span>
+                    </button>
+                    <button onclick="placeBet('${matchId}', '${allianceB}', 100)" style="flex:1; margin-left:5px; background:#1e293b; border:1px solid #00f2ff; color:white; padding:10px; cursor:pointer;">
+                        ${allianceB} <br> <span style="color:#facc15;">${mockOddsB}x</span>
+                    </button>
+                </div>
+                <div style="text-align:center; color:#cbd5e1; font-size:12px;">Wager Amount: 100 Gold</div>
+            `;
+        }
+
+        async function placeBet(matchId, alliance, amount) {
+            const userId = localStorage.getItem('rts_userId');
+            if (!userId) return alert('Must be logged in to bet.');
+
+            try {
+                const res = await fetch('/api/tournament/place-bet', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId,
+                        tournamentId: activeTournamentId,
+                        matchId,
+                        predictedWinnerAlliance: alliance,
+                        goldAmount: amount
+                    })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    alert(`Bet Failed: ${err.msg}`);
+                    return;
+                }
+                
+                alert(`Successfully wagered ${amount}G on ${alliance}!`);
+                document.getElementById('betting-panel').style.display = 'none';
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        // Original fetch logic commented out as it is overridden
+        // async function fetchBrackets() {
+            const res = await fetch('/api/tournament/brackets');
+            const data = await res.json();
+            renderBrackets(data.brackets);
+        }
+
+        function renderBrackets(matches) {
+            const container = document.getElementById('brackets');
+            container.innerHTML = '';
+            
+            const rounds = {};
+            matches.forEach(m => {
+                if (!rounds[m.round]) rounds[m.round] = [];
+                rounds[m.round].push(m);
+            });
+
+            Object.keys(rounds).forEach(r => {
+                const roundDiv = document.createElement('div');
+                roundDiv.className = 'round';
+                rounds[r].forEach(m => {
+                    const matchDiv = document.createElement('div');
+                    matchDiv.className = 'match';
+                    matchDiv.innerHTML = `
+                        <div class="alliance-a ${m.winner === m.allianceA ? 'winner' : ''}">${m.allianceA}</div>
+                        <div class="vs">VS</div>
+                        <div class="alliance-b ${m.winner === m.allianceB ? 'winner' : ''}">${m.allianceB}</div>
+                        ${!m.isCompleted ? `<button class="spectate-btn" onclick="spectate('${m.matchId}')">SPECTATE</button> <button style="background:#facc15; border:none; padding:5px; border-radius:4px; font-weight:bold; cursor:pointer; margin-top:5px;" onclick="openBettingPanel('${m.matchId}', '${m.allianceA}', '${m.allianceB}')">BET</button>` : ''}
+                    `;
+                    roundDiv.appendChild(matchDiv);
+                });
+                container.appendChild(roundDiv);
+            });
+        }
+
+        function spectate(matchId) {
+            localStorage.setItem('spectate_match', matchId);
+            window.location.href = '/';
+        }
+
+        fetchBrackets();
+        setInterval(fetchBrackets, 10000);
+    </script>
+</body>
+</html>
+创新

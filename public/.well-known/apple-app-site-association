@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "TEAMPREFIX.com.strategygame.hybrid",
+        "paths": ["/coord/*", "/alliance/*"]
+      }
+    ]
+  }
+}
+创新

@@ -1,0 +1,11 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.strategygame.hybrid",
+      "sha256_cert_fingerprints": ["FA:C6:17:45:DC:09:03:78:6C:ED:40:02:78:6C:ED:40:02:78:6C:ED:40:02:78:6C:ED:40:02:78:6C:ED:40"]
+    }
+  }
+]
+创新

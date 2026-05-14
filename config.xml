@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="com.dominionapex.rts" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+    <name>Dominion Apex: Tactical World</name>
+    <description>Hybrid Multiplayer RTS Strategy Game</description>
+    <author email="dev@dominionapex.com" href="http://dominionapex.com">Dominion Apex Team</author>
+    <content src="index.html" />
+    <access origin="*" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    
+    <platform name="android">
+        <preference name="Fullscreen" value="true" />
+        <preference name="Orientation" value="landscape" />
+    </platform>
+    
+    <platform name="ios">
+        <preference name="Orientation" value="landscape" />
+        <preference name="DisallowOverscroll" value="true" />
+    </platform>
+
+    <preference name="StatusBarOverlaysWebView" value="true" />
+</widget>

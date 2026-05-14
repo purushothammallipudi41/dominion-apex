@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dominion Apex - Campaign Operations</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0b0e14; color: white; margin: 0; padding: 0; overflow: hidden; }
+        .node-trail {
+            position: absolute;
+            top: 50%;
+            left: 10%;
+            display: flex;
+            align-items: center;
+            gap: 100px;
+        }
+        .mission-node {
+            position: relative;
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: #1e293b;
+            border: 4px solid #334155;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.3s;
+            z-index: 10;
+        }
+        .mission-node.active {
+            border-color: #00f2ff;
+            background: #0f172a;
+            box-shadow: 0 0 20px #00f2ff;
+        }
+        .mission-node.cleared {
+            border-color: #facc15;
+            background: #fef08a;
+            color: black;
+            box-shadow: 0 0 15px #facc15;
+        }
+        .mission-node.locked {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .path-line {
+            position: absolute;
+            height: 4px;
+            background: #334155;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 1;
+        }
+        .path-line.active { background: #00f2ff; }
+        
+        #mission-details {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 350px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid #00f2ff;
+            border-radius: 12px;
+            padding: 20px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="absolute top-8 left-8 text-3xl font-bold text-cyan-400">ACT I: THE FRONTIER</div>
+    <button onclick="window.location.href='index.html'" class="absolute top-8 right-8 bg-slate-800 text-white px-4 py-2 rounded border border-slate-600 hover:bg-slate-700">BACK TO BASE</button>
+
+    <div class="node-trail" id="campaign-trail">
+        <!-- Rendered via JS -->
+    </div>
+
+    <div id="mission-details">
+        <h2 id="m-title" class="text-2xl font-bold text-cyan-400 mb-2">Mission Title</h2>
+        <p id="m-desc" class="text-slate-300 text-sm mb-4">Description...</p>
+        <div class="mb-4">
+            <div class="text-xs text-slate-500 font-bold mb-1">REWARDS</div>
+            <div id="m-rewards" class="text-yellow-400 font-mono text-sm"></div>
+        </div>
+        <button id="m-start-btn" class="w-full bg-cyan-500 text-black font-bold py-2 rounded hover:bg-cyan-400 transition-colors">DEPLOY FORCES</button>
+    </div>
+
+    <script>
+        const userId = localStorage.getItem('rts_userId');
+        if (!userId) window.location.href = 'login.html';
+
+        const mapConfig = [
+            { id: 'mission_1_1', title: 'The Outskirts', desc: 'Clear the bandit camp.', req: null, rewards: '1500 Gold, 1000 Timber' },
+            { id: 'mission_1_2', title: 'Forest Ambush', desc: 'Survive the ambush in the deep woods.', req: 'mission_1_1', rewards: '3000 Gold, 2500 Timber' }
+        ];
+
+        let userProgress = { completedMissions: [] };
+        let selectedMission = null;
+
+        async function initCampaign() {
+            try {
+                const res = await fetch(`/api/campaign/progress/${userId}`);
+                if (res.ok) userProgress = await res.json();
+                renderTrail();
+            } catch (err) { console.error('Failed to load progress', err); }
+        }
+
+        function renderTrail() {
+            const container = document.getElementById('campaign-trail');
+            container.innerHTML = '';
+
+            mapConfig.forEach((mission, index) => {
+                const isCleared = userProgress.completedMissions.includes(mission.id);
+                const isUnlocked = !mission.req || userProgress.completedMissions.includes(mission.req);
+                
+                // Draw path line to next node
+                if (index < mapConfig.length - 1) {
+                    const line = document.createElement('div');
+                    line.className = `path-line ${isCleared ? 'active' : ''}`;
+                    line.style.width = '100px';
+                    line.style.left = `${(index * 180) + 80}px`; // Math for positioning
+                    container.appendChild(line);
+                }
+
+                // Draw Node
+                const node = document.createElement('div');
+                node.className = `mission-node ${isCleared ? 'cleared' : isUnlocked ? 'active' : 'locked'}`;
+                node.innerText = index + 1;
+                node.style.left = `${index * 180}px`;
+                node.style.position = 'absolute';
+
+                if (isUnlocked) {
+                    node.onclick = () => selectMission(mission, isCleared);
+                }
+                
+                container.appendChild(node);
+            });
+        }
+
+        function selectMission(mission, isCleared) {
+            selectedMission = mission;
+            document.getElementById('mission-details').style.display = 'block';
+            document.getElementById('m-title').innerText = mission.title;
+            document.getElementById('m-desc').innerText = mission.desc;
+            document.getElementById('m-rewards').innerText = mission.rewards;
+            
+            const btn = document.getElementById('m-start-btn');
+            if (isCleared) {
+                btn.innerText = 'REPLAY MISSION';
+                btn.className = 'w-full bg-slate-600 text-white font-bold py-2 rounded hover:bg-slate-500 transition-colors';
+            } else {
+                btn.innerText = 'DEPLOY FORCES';
+                btn.className = 'w-full bg-cyan-500 text-black font-bold py-2 rounded hover:bg-cyan-400 transition-colors';
+            }
+
+            btn.onclick = async () => {
+                btn.innerText = 'INSTANTIATING...';
+                btn.disabled = true;
+                try {
+                    const res = await fetch('/api/campaign/start-mission', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId, missionId: mission.id })
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        alert(`Sandbox Instance Created: ${data.instanceId}\n(Demo: Auto-winning in 5 seconds...)`);
+                        // In reality, this would transition to the game canvas loaded with data.mapData
+                        setTimeout(() => {
+                            alert(`Mission Victory! Rewards Credited.`);
+                            initCampaign(); // Refresh UI
+                            document.getElementById('mission-details').style.display = 'none';
+                        }, 5500);
+                    }
+                } catch (err) { console.error(err); }
+                finally { btn.disabled = false; }
+            };
+        }
+
+        initCampaign();
+    </script>
+</body>
+</html>
+创新

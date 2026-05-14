@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dominion Apex - Spectator Replay</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #0b0e14; color: white; font-family: sans-serif; }
+        canvas { display: block; background: #1e293b; }
+        #replay-hud {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 600px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 2px solid #00f2ff;
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 0 20px rgba(0, 242, 255, 0.2);
+        }
+        #timeline {
+            flex-grow: 1;
+            height: 8px;
+            background: #334155;
+            border-radius: 4px;
+            position: relative;
+        }
+        #playhead {
+            position: absolute;
+            top: -4px;
+            left: 0;
+            width: 16px;
+            height: 16px;
+            background: #00f2ff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #00f2ff;
+        }
+        .btn {
+            background: #00f2ff;
+            color: black;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="absolute top-5 left-5 bg-slate-900/80 p-4 border border-slate-700 rounded z-10 backdrop-blur">
+        <h1 class="text-cyan-400 font-bold text-xl mb-2">MATCH REPLAY SPECTATOR</h1>
+        <div class="text-sm text-slate-300">Match ID: <span id="lbl-matchId" class="text-white font-mono">Loading...</span></div>
+        <div class="text-sm text-slate-300">Status: <span id="lbl-status" class="text-yellow-400">Buffering Stream...</span></div>
+    </div>
+
+    <canvas id="replayCanvas"></canvas>
+
+    <div id="replay-hud">
+        <button id="btn-play" class="btn">⏸ PAUSE</button>
+        <div id="timeline"><div id="playhead"></div></div>
+        <div id="time-display" class="font-mono text-sm">00:00 / 00:00</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('replayCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const matchId = urlParams.get('matchId') || 'global_map'; // Fallback for testing
+
+        let replayData = null;
+        let isPlaying = true;
+        let currentTickIndex = 0;
+        let startTime = 0;
+        let playbackTimer = null;
+        
+        // Entity state for rendering
+        const entities = {};
+
+        async function fetchReplay() {
+            try {
+                // To fetch the latest replay if matchId is not provided
+                // For demo purposes, we might just load the first one we find
+                const endpoint = `/api/replays/${matchId}`;
+                const res = await fetch(endpoint);
+                if (!res.ok) throw new Error('Replay not found or server error');
+                
+                replayData = await res.json();
+                document.getElementById('lbl-matchId').innerText = replayData.matchId;
+                document.getElementById('lbl-status').innerText = 'Ready';
+                document.getElementById('lbl-status').className = 'text-green-400';
+                
+                if (replayData.inputTickLog && replayData.inputTickLog.length > 0) {
+                    // Sort logs by timestamp just in case
+                    replayData.inputTickLog.sort((a, b) => a.timestamp - b.timestamp);
+                    startPlayback();
+                } else {
+                    document.getElementById('lbl-status').innerText = 'No input data in replay';
+                }
+            } catch (err) {
+                document.getElementById('lbl-status').innerText = 'Error loading replay';
+                document.getElementById('lbl-status').className = 'text-red-500';
+                console.error(err);
+            }
+        }
+
+        function startPlayback() {
+            if (!replayData || !replayData.inputTickLog.length) return;
+            
+            const firstEventTime = replayData.inputTickLog[0].timestamp;
+            startTime = Date.now() - (replayData.inputTickLog[currentTickIndex]?.timestamp - firstEventTime || 0);
+
+            playbackTimer = requestAnimationFrame(playbackLoop);
+        }
+
+        function playbackLoop() {
+            if (!isPlaying) return;
+
+            const now = Date.now();
+            const elapsedTime = now - startTime;
+            const firstEventTime = replayData.inputTickLog[0].timestamp;
+            const targetTime = firstEventTime + elapsedTime;
+
+            // Process all events up to the current simulated time
+            while (currentTickIndex < replayData.inputTickLog.length) {
+                const event = replayData.inputTickLog[currentTickIndex];
+                if (event.timestamp <= targetTime) {
+                    processEvent(event);
+                    currentTickIndex++;
+                } else {
+                    break;
+                }
+            }
+
+            // Update UI Timeline
+            updateHUD(elapsedTime);
+            
+            // Render Frame
+            renderFrame();
+
+            if (currentTickIndex < replayData.inputTickLog.length) {
+                playbackTimer = requestAnimationFrame(playbackLoop);
+            } else {
+                document.getElementById('lbl-status').innerText = 'Playback Complete';
+                document.getElementById('lbl-status').className = 'text-slate-400';
+                isPlaying = false;
+                document.getElementById('btn-play').innerText = '🔄 RESTART';
+            }
+        }
+
+        function processEvent(event) {
+            if (event.eventType === 'MOVE') {
+                entities[event.unitId] = {
+                    x: event.x,
+                    y: event.y,
+                    lastUpdate: event.timestamp
+                };
+            }
+        }
+
+        function renderFrame() {
+            // Clear canvas
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw a basic grid
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 50) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 50) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+            }
+
+            // Draw entities
+            Object.keys(entities).forEach(id => {
+                const ent = entities[id];
+                ctx.fillStyle = id.includes('enemy') ? '#ff4444' : '#00f2ff';
+                ctx.beginPath();
+                ctx.arc(ent.x, ent.y, 10, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = 'white';
+                ctx.font = '10px monospace';
+                ctx.fillText(id.substring(0, 8), ent.x - 15, ent.y - 15);
+            });
+        }
+
+        function updateHUD(elapsedMs) {
+            const totalMs = replayData.inputTickLog[replayData.inputTickLog.length - 1].timestamp - replayData.inputTickLog[0].timestamp;
+            
+            const formatTime = (ms) => {
+                const totalSeconds = Math.floor(ms / 1000);
+                const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+                const s = (totalSeconds % 60).toString().padStart(2, '0');
+                return `${m}:${s}`;
+            };
+
+            document.getElementById('time-display').innerText = `${formatTime(elapsedMs)} / ${formatTime(totalMs)}`;
+            
+            const progress = Math.min(100, (elapsedMs / totalMs) * 100);
+            document.getElementById('playhead').style.left = `calc(${progress}% - 8px)`;
+        }
+
+        document.getElementById('btn-play').onclick = () => {
+            if (currentTickIndex >= replayData.inputTickLog.length) {
+                // Restart
+                currentTickIndex = 0;
+                Object.keys(entities).forEach(k => delete entities[k]);
+                isPlaying = true;
+                document.getElementById('btn-play').innerText = '⏸ PAUSE';
+                startPlayback();
+                return;
+            }
+
+            isPlaying = !isPlaying;
+            document.getElementById('btn-play').innerText = isPlaying ? '⏸ PAUSE' : '▶ PLAY';
+            if (isPlaying) {
+                // Adjust start time to resume smoothly
+                const firstEventTime = replayData.inputTickLog[0].timestamp;
+                const currentSimTime = replayData.inputTickLog[currentTickIndex]?.timestamp || firstEventTime;
+                startTime = Date.now() - (currentSimTime - firstEventTime);
+                startPlayback();
+            } else {
+                cancelAnimationFrame(playbackTimer);
+            }
+        };
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (!isPlaying) renderFrame(); // re-render if paused
+        });
+
+        // Init
+        fetchReplay();
+    </script>
+</body>
+</html>
+创新

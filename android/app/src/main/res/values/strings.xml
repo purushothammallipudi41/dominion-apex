@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Dominion Apex</string>
+    <string name="title_activity_main">Dominion Apex</string>
+    <string name="package_name">com.strategygame.hybrid</string>
+    <string name="custom_url_scheme">com.strategygame.hybrid</string>
+</resources>

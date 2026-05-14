@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Historical Data Archives</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0b0e14; color: #cbd5e1; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    </style>
+</head>
+<body class="p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <div class="flex justify-between items-center mb-8 border-b border-slate-700 pb-4">
+            <div>
+                <h1 class="text-3xl font-bold text-cyan-400">📜 Public Leaderboard Archives</h1>
+                <p class="text-slate-400 mt-2">Open API statistics generated from past competitive seasons.</p>
+            </div>
+            <button onclick="window.location.href='/'" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700 transition">Back to Game</button>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-6">
+            <h2 class="text-xl font-bold text-white mb-4">Exported Seasonal Data</h2>
+            
+            <div id="archive-list" class="flex flex-col gap-3">
+                <!-- Data injected here -->
+                <div class="animate-pulse text-slate-500">Fetching archive directory...</div>
+            </div>
+        </div>
+
+        <div class="mt-8 text-sm text-slate-500">
+            <p><strong>Open-API Endpoints:</strong> Data is served with Cache-Control headers to optimize bandwidth. You can automate fetching via <code>/api/v1/public/leaderboard/:seasonId?format=json|csv</code>.</p>
+        </div>
+    </div>
+
+    <script>
+        async function fetchArchives() {
+            try {
+                const res = await fetch('/api/v1/public/archives/list');
+                const data = await res.json();
+                
+                const listEl = document.getElementById('archive-list');
+                
+                if (!data.seasons || data.seasons.length === 0) {
+                    listEl.innerHTML = '<div class="p-4 bg-slate-800 rounded text-slate-400">No historical archives generated yet. Check back after the first season concludes!</div>';
+                    return;
+                }
+
+                listEl.innerHTML = data.seasons.map(season => `
+                    <div class="flex items-center justify-between p-4 bg-slate-800 rounded hover:bg-slate-750 border border-slate-700 transition-all">
+                        <div class="flex items-center gap-4">
+                            <span class="text-2xl">🏆</span>
+                            <span class="font-mono font-bold text-lg text-white">${season}</span>
+                        </div>
+                        <div class="flex gap-3">
+                            <a href="/api/v1/public/leaderboard/${season}?format=csv" download class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded font-bold text-sm transition">📄 CSV DATA</a>
+                            <a href="/api/v1/public/leaderboard/${season}?format=json" target="_blank" class="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-2 rounded font-bold text-sm transition">{"}"} JSON API</a>
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch (err) {
+                console.error('Failed to fetch archives:', err);
+                document.getElementById('archive-list').innerHTML = '<div class="text-red-500">Error loading archives.</div>';
+            }
+        }
+
+        fetchArchives();
+    </script>
+</body>
+</html>
+创新

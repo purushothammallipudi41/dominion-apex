@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Map Editor</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background: #0f172a; font-family: 'Inter', sans-serif; color: white; }
+        #editor-container { display: flex; height: 100vh; }
+        #toolbar {
+            width: 200px; background: #1e293b; border-right: 1px solid #334155;
+            display: flex; flex-direction: column; padding: 20px; gap: 15px;
+        }
+        .brush-btn {
+            padding: 12px; border: 1px solid #334155; background: #0f172a;
+            color: #94a3b8; border-radius: 8px; cursor: pointer; text-align: left;
+            transition: all 0.2s; font-size: 12px; font-weight: bold;
+        }
+        .brush-btn.active { border-color: #00f2ff; color: #00f2ff; background: rgba(0, 242, 255, 0.1); }
+        .action-btn {
+            padding: 12px; border: none; border-radius: 8px; background: #00f2ff;
+            color: #0f172a; font-weight: bold; cursor: pointer; margin-top: 10px;
+        }
+        canvas { flex-grow: 1; cursor: crosshair; }
+        h3 { font-size: 14px; color: #00f2ff; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <div id="editor-container">
+        <div id="toolbar">
+            <h3>BRUSH TOOLS</h3>
+            <button class="brush-btn active" data-type="0">GRASS (0)</button>
+            <button class="brush-btn" data-type="1">DESERT (1)</button>
+            <button class="brush-btn" data-type="2">WATER (2)</button>
+            <button class="brush-btn" data-type="3">WOODS (3)</button>
+            <button class="brush-btn" data-type="4">GOLD_VEIN (4)</button>
+            <button class="brush-btn" data-type="5">WALL (5)</button>
+            
+            <h3 style="margin-top: 20px;">SERIALIZATION</h3>
+            <button class="action-btn" id="export-btn">EXPORT JSON</button>
+            <button class="action-btn" id="import-btn">IMPORT JSON</button>
+            <input type="file" id="file-input" style="display: none;">
+            <button class="action-btn" id="save-btn" style="background: #44ff44;">SAVE CLOUD</button>
+        </div>
+        <canvas id="editorCanvas"></canvas>
+    </div>
+    <script src="/editor.js"></script>
+</body>
+</html>

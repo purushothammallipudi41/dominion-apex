@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dominion Apex - Alliance Guild Hall</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .banner-preview { width: 120px; height: 180px; position: relative; overflow: hidden; border-radius: 4px; border: 2px solid #334155; }
+        .banner-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        .layer-bg { z-index: 1; }
+        .layer-emblem { z-index: 2; display: flex; align-items: center; justify-content: center; }
+        .layer-border { z-index: 3; border: 8px solid transparent; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-300 p-8">
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-3xl font-bold text-yellow-500 mb-8 tracking-widest uppercase">ALLIANCE GUILD HALL</h1>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+            <!-- Banner Customization -->
+            <div class="bg-slate-800 p-8 rounded-2xl border border-slate-700">
+                <h2 class="text-xl font-bold text-white mb-6 uppercase tracking-tight">Banner Customization</h2>
+                
+                <div class="flex gap-8 mb-8">
+                    <!-- 4. FRONTEND EDITOR CANVAS -->
+                    <div id="preview-box" class="banner-preview bg-slate-900 shadow-2xl">
+                        <div id="prev-bg" class="banner-layer layer-bg"></div>
+                        <div id="prev-emblem" class="banner-layer layer-emblem text-4xl"></div>
+                        <div id="prev-border" class="banner-layer layer-border"></div>
+                    </div>
+
+                    <div class="space-y-4 flex-1">
+                        <div>
+                            <label class="block text-xs text-slate-500 uppercase mb-1">Background</label>
+                            <select id="sel-bg" class="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm" onchange="updatePreview()"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-500 uppercase mb-1">Emblem</label>
+                            <select id="sel-emblem" class="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm" onchange="updatePreview()"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-500 uppercase mb-1">Border</label>
+                            <select id="sel-border" class="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm" onchange="updatePreview()"></select>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="saveBanner()" class="w-full bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-3 rounded-lg transition-colors">SAVE BATTLE BANNER</button>
+            </div>
+
+            <!-- Achievement Hall -->
+            <div class="bg-slate-800 p-8 rounded-2xl border border-slate-700">
+                <h2 class="text-xl font-bold text-white mb-6 uppercase tracking-tight">Achievement Milestones</h2>
+                <div id="milestones-list" class="space-y-6">
+                    <!-- Stats injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const assetMap = {
+            'DEFAULT_BG': { color: '#475569', label: 'Plain Gray' },
+            'DESERT_BACKGROUND': { color: '#ca8a04', label: 'Golden Sands' },
+            'DEFAULT_EMBLEM': { char: '🛡️', label: 'Shield' },
+            'IRON_WALL_EMBLEM': { char: '🏰', label: 'Iron Fortress' },
+            'WOLF_EMBLEM': { char: '🐺', label: 'Lone Wolf' },
+            'DEFAULT_BORDER': { color: 'transparent', label: 'None' },
+            'GOLD_BORDER': { color: '#facc15', label: 'Imperial Gold' }
+        };
+
+        let currentData = null;
+        const allianceTag = 'APEX'; // Demo
+
+        async function init() {
+            const res = await fetch(`/api/alliance/achievements/${allianceTag}`);
+            currentData = await res.json();
+            
+            // Populate Selects based on unlockedComponents
+            const populate = (id, filter) => {
+                const el = document.getElementById(id);
+                el.innerHTML = currentData.unlockedComponents
+                    .filter(c => filter.includes(c))
+                    .map(c => `<option value="${c}" ${currentData.bannerConfig[id.split('-')[1]] === c ? 'selected' : ''}>${assetMap[c]?.label || c}</option>`)
+                    .join('');
+            };
+
+            populate('sel-bg', ['DEFAULT_BG', 'DESERT_BACKGROUND']);
+            populate('sel-emblem', ['DEFAULT_EMBLEM', 'IRON_WALL_EMBLEM', 'WOLF_EMBLEM']);
+            populate('sel-border', ['DEFAULT_BORDER', 'GOLD_BORDER']);
+
+            renderMilestones();
+            updatePreview();
+        }
+
+        function renderMilestones() {
+            const m = currentData.milestones;
+            const container = document.getElementById('milestones-list');
+            container.innerHTML = `
+                <div class="flex justify-between items-center bg-slate-900 p-4 rounded-xl">
+                    <span class="text-slate-400">Walls Destroyed</span>
+                    <span class="text-xl font-bold text-white">${m.wallsDestroyed} / 500</span>
+                </div>
+                <div class="flex justify-between items-center bg-slate-900 p-4 rounded-xl">
+                    <span class="text-slate-400">Tournaments Won</span>
+                    <span class="text-xl font-bold text-white">${m.tournamentsWon}</span>
+                </div>
+                <div class="flex justify-between items-center bg-slate-900 p-4 rounded-xl">
+                    <span class="text-slate-400">Total Donated</span>
+                    <span class="text-xl font-bold text-white">${m.totalGoldDonated}G</span>
+                </div>
+            `;
+        }
+
+        function updatePreview() {
+            const bg = document.getElementById('sel-bg').value;
+            const emb = document.getElementById('sel-emblem').value;
+            const bor = document.getElementById('sel-border').value;
+
+            document.getElementById('prev-bg').style.backgroundColor = assetMap[bg].color;
+            document.getElementById('prev-emblem').innerText = assetMap[emb].char;
+            document.getElementById('prev-border').style.borderColor = assetMap[bor].color;
+        }
+
+        async function saveBanner() {
+            const res = await fetch('/api/alliance/update-banner', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: localStorage.getItem('rts_userId'),
+                    allianceTag: allianceTag,
+                    background: document.getElementById('sel-bg').value,
+                    emblem: document.getElementById('sel-emblem').value,
+                    border: document.getElementById('sel-border').value
+                })
+            });
+            if (res.ok) alert('BATTLE BANNER UPDATED');
+            else {
+                const err = await res.json();
+                alert('Error: ' + err.msg);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
+创新
