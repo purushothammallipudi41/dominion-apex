@@ -74,7 +74,32 @@ class SpatialGrid {
         }
         return rooms;
     }
+    registerEntity(entityId, x, y) {
+        return this.registerSocket(entityId, x, y);
+    }
+
+    updateEntity(entityId, lastKey, x, y) {
+        const newKey = this.getCellKey(x, y);
+        if (lastKey !== newKey) {
+            this.unregisterSocket(entityId, lastKey);
+            this.registerSocket(entityId, x, y);
+        }
+        return newKey;
+    }
+
+    getVisibleRooms(x, y, radiusCells = 3) {
+        const gx = Math.floor(x / this.cellSize);
+        const gy = Math.floor(y / this.cellSize);
+        const rooms = [];
+        
+        for (let ix = -radiusCells; ix <= radiusCells; ix++) {
+            for (let iy = -radiusCells; iy <= radiusCells; iy++) {
+                rooms.push(`${gx + ix}_${gy + iy}`);
+            }
+        }
+        return rooms;
+    }
 }
 
 module.exports = new SpatialGrid(50);
-创新
+

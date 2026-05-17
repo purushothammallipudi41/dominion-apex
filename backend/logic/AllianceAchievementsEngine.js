@@ -43,4 +43,4 @@ async function evaluateGuildAchievement(allianceTag, metric, amount, io) {
 }
 
 module.exports = { evaluateGuildAchievement };
-创新
+

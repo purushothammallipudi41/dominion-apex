@@ -66,9 +66,9 @@
             <button type="submit" id="submit-btn">ENTER BATTLE</button>
         </form>
         <p class="toggle-link" id="toggle-link">New commander? Register here</p>
+        <button id="preview-btn" style="margin-top: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(0,242,255,0.2);">DEV PREVIEW (NO DB)</button>
     </div>
 
-    <script src="capacitor.js"></script>
     <script>
         const form = document.getElementById('auth-form');
         const title = document.getElementById('auth-title');
@@ -81,6 +81,12 @@
             title.innerText = isLogin ? 'Login' : 'Register';
             submitBtn.innerText = isLogin ? 'ENTER BATTLE' : 'INITIALIZE COMMAND';
             toggleLink.innerText = isLogin ? 'New commander? Register here' : 'Already registered? Login here';
+        };
+
+        document.getElementById('preview-btn').onclick = () => {
+            localStorage.setItem('rts_token', JSON.stringify('DEV_PREVIEW'));
+            localStorage.setItem('rts_userId', JSON.stringify('664366666666666666666666'));
+            window.location.href = '/';
         };
 
         form.onsubmit = async (e) => {

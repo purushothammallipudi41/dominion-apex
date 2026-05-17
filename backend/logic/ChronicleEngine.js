@@ -24,4 +24,4 @@ async function logWorldEvent(type, metadata) {
 }
 
 module.exports = { logWorldEvent };
-创新
+

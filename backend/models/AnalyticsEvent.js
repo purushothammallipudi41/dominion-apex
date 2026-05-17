@@ -9,4 +9,4 @@ const AnalyticsEventSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('AnalyticsEvent', AnalyticsEventSchema);
-创新
+

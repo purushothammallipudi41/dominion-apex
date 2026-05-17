@@ -1,60 +1,32 @@
-const LiveOpsEvent = require('../models/LiveOpsEvent');
-const io = require('../server'); // Assuming we can export io from server.js or pass it in
+const FeatureFlag = require('../models/FeatureFlag');
 
-class LiveOpsEngine {
-    constructor() {
-        this.activeModifiers = [];
-        this.io = null;
-    }
+global.featureFlags = {};
 
-    setIO(ioInstance) {
-        this.io = ioInstance;
-    }
-
-    async getActiveModifiers() {
-        return this.activeModifiers;
-    }
-
-    async updateCache() {
-        try {
-            const now = new Date();
-            // Find events that should be active
-            const events = await LiveOpsEvent.find({
-                startTime: { $lte: now },
-                endTime: { $gt: now },
-                status: { $in: ['SCHEDULED', 'ACTIVE'] }
-            });
-
-            const newlyActivated = events.filter(e => e.status === 'SCHEDULED');
-            
-            // Update status to ACTIVE for new events
-            for (let event of newlyActivated) {
-                event.status = 'ACTIVE';
-                await event.save();
-                // Broadcast state shift
-                if (this.io) {
-                    this.io.emit('event_state_shift', event);
-                }
-            }
-
-            // Also mark expired ones
-            await LiveOpsEvent.updateMany({
-                endTime: { $lte: now },
-                status: 'ACTIVE'
-            }, { status: 'EXPIRED' });
-
-            this.activeModifiers = events;
-        } catch (err) {
-            console.error('[LiveOps] Cache Update Error:', err);
-        }
-    }
-
-    startEngine() {
-        this.updateCache();
-        setInterval(() => this.updateCache(), 60000); // 60s
+// 2. MEMORY CACHE FAST-PATH
+async function loadFeatureFlagsIntoCache() {
+    try {
+        const flags = await FeatureFlag.find({});
+        const cache = {};
+        flags.forEach(f => {
+            cache[f.flagKey] = {
+                isEnabled: f.isEnabled,
+                maintenanceMessage: f.maintenanceMessage
+            };
+        });
+        global.featureFlags = cache;
+        console.log('[LiveOps] Feature flags synchronized to memory cache.');
+    } catch (err) {
+        console.error('[LiveOps] Flag sync failure:', err);
     }
 }
 
-const engine = new LiveOpsEngine();
-module.exports = engine;
-创新
+// Initial load
+loadFeatureFlagsIntoCache();
+
+// Periodic refresh every 30 seconds
+setInterval(loadFeatureFlagsIntoCache, 30000);
+
+module.exports = {
+    loadFeatureFlagsIntoCache
+};
+

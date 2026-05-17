@@ -58,6 +58,11 @@ router.post('/login', async (req, res) => {
     if (!isMatch) return res.status(400).json({ msg: 'Invalid credentials' });
 
     const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '7d' });
+    
+    // Update lastLogin for Re-engagement tracking
+    user.lastLogin = Date.now();
+    await user.save();
+
     res.json({ token, userId: user._id });
   } catch (err) {
     console.error(err.message);

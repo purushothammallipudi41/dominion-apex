@@ -14,6 +14,10 @@ const TransactionSchema = new mongoose.Schema({
 
 const AllianceVaultSchema = new mongoose.Schema({
     allianceTag: { type: String, required: true, unique: true },
+    allianceLevel: { type: Number, default: 1 },
+    currentExperience: { type: Number, default: 0 },
+    weeklyChallengePoints: { type: Number, default: 0 },
+    maxMemberCapacity: { type: Number, default: 30 },
     storedResources: {
         timber: { type: Number, default: 0 },
         gold: { type: Number, default: 0 },
@@ -28,4 +32,4 @@ const AllianceVaultSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('AllianceVault', AllianceVaultSchema);
-创新
+

@@ -16,4 +16,4 @@ const AllianceAchievementSchema = new mongoose.Schema({
 });
 
 module.exports = mongoose.model('AllianceAchievement', AllianceAchievementSchema);
-创新
+

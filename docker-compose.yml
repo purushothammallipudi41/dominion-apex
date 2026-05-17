@@ -22,5 +22,15 @@ services:
       - mongo_data:/data/db
     restart: always
 
+  logrotate_worker:
+    image: blacklabelops/logrotate
+    container_name: dominion_apex_logrotate
+    volumes:
+      - ./backend/logs:/backend/logs
+      - ./infrastructure/logrotate.game.conf:/etc/logrotate.d/game.conf
+    environment:
+      - LOGROTATE_CRON=0 3 * * *
+    restart: always
+
 volumes:
   mongo_data:

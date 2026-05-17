@@ -8,6 +8,10 @@ const City = require('../models/City');
 // @route   POST /api/auction/list
 // @desc    List an item for auction
 router.post('/list', async (req, res) => {
+    // FEATURE FLAG CHECK
+    if (global.featureFlags['AUCTION_HOUSE'] && !global.featureFlags['AUCTION_HOUSE'].isEnabled) {
+        return res.status(503).json({ msg: global.featureFlags['AUCTION_HOUSE'].maintenanceMessage });
+    }
     const { sellerId, itemName, itemType, quantity, startingBid, buyoutPrice, durationHours } = req.body;
     const session = await mongoose.startSession();
     session.startTransaction();
@@ -43,6 +47,10 @@ router.post('/list', async (req, res) => {
 // @route   POST /api/auction/bid
 // @desc    Place a bid on an active auction
 router.post('/bid', async (req, res) => {
+    // FEATURE FLAG CHECK
+    if (global.featureFlags['AUCTION_HOUSE'] && !global.featureFlags['AUCTION_HOUSE'].isEnabled) {
+        return res.status(503).json({ msg: global.featureFlags['AUCTION_HOUSE'].maintenanceMessage });
+    }
     const { bidderId, auctionId, bidAmount } = req.body;
     const session = await mongoose.startSession();
     session.startTransaction();
@@ -97,4 +105,4 @@ router.get('/active', async (req, res) => {
 });
 
 module.exports = router;
-创新
+

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Economy HUD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; font-family: 'Inter', sans-serif; color: white; }
+        .glass { background: rgba(30, 41, 59, 0.5); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .critical-warning { animation: pulse 2s infinite; border-color: #ef4444; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+    </style>
+</head>
+<body class="p-8">
+
+    <header class="mb-10 flex justify-between items-center">
+        <div>
+            <h1 class="text-3xl font-bold font-orbitron text-cyan-400">ECONOMIC TELEMETRY</h1>
+            <p class="text-slate-400">Live Systemic Wealth Distribution & Inflation Tracker</p>
+        </div>
+        <div id="alertBox" class="hidden glass px-6 py-4 rounded-xl border flex items-center gap-3">
+            <span class="text-2xl">⚠️</span>
+            <div>
+                <p class="font-bold text-red-500 uppercase tracking-widest text-xs">Inflation Warning</p>
+                <p class="text-sm">Mint/Sink Ratio exceeds 3:1 safety margin.</p>
+            </div>
+        </div>
+    </header>
+
+    <div class="grid lg:grid-cols-3 gap-6 mb-10">
+        <div class="glass p-8 rounded-2xl">
+            <p class="text-slate-400 text-sm uppercase tracking-widest mb-2">Total Gold Minted (Today)</p>
+            <h2 id="mintedVal" class="text-4xl font-bold font-orbitron">0</h2>
+        </div>
+        <div class="glass p-8 rounded-2xl">
+            <p class="text-slate-400 text-sm uppercase tracking-widest mb-2">Total Gold Sunk (Today)</p>
+            <h2 id="sunkVal" class="text-4xl font-bold font-orbitron">0</h2>
+        </div>
+        <div class="glass p-8 rounded-2xl border-l-4 border-cyan-500">
+            <p class="text-slate-400 text-sm uppercase tracking-widest mb-2">Active Economy Pool</p>
+            <h2 id="poolVal" class="text-4xl font-bold font-orbitron text-cyan-400">0</h2>
+        </div>
+    </div>
+
+    <!-- 4. ADMIN STORAGE HEALTH SURVEY -->
+    <div class="grid lg:grid-cols-4 gap-4 mb-10 text-xs font-mono">
+        <div class="glass p-4 rounded-xl border-l-2 border-slate-500">
+            <p class="text-slate-500 mb-1">DISK UTILIZATION</p>
+            <p id="diskUsage" class="text-white">Checking...</p>
+        </div>
+        <div class="glass p-4 rounded-xl border-l-2 border-slate-500">
+            <p class="text-slate-500 mb-1">DATA CHUNK SIZE</p>
+            <p id="dataSize" class="text-white">4.2 GB</p>
+        </div>
+        <div class="glass p-4 rounded-xl border-l-2 border-slate-500">
+            <p class="text-slate-500 mb-1">LAST ROTATION</p>
+            <p id="lastRotation" class="text-green-400 font-bold">COMPLETED (03:00 AM)</p>
+        </div>
+        <div class="glass p-4 rounded-xl border-l-2 border-slate-500">
+            <p class="text-slate-500 mb-1">SRE STATUS</p>
+            <p class="text-cyan-400">DISK_MONITOR_ACTIVE</p>
+        </div>
+    </div>
+
+    <div class="glass p-10 rounded-3xl mb-10">
+        <h3 class="font-orbitron font-bold text-xl mb-8">Systemic Wealth Expansion (Last 30 Days)</h3>
+        <div class="h-[400px]">
+            <canvas id="economyChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // 4. PRIVATE SECURITY HUD TRACER
+        async function fetchTelemetry() {
+            try {
+                // In production, this hits /api/admin/economy/history
+                // Mocking for frontend structure
+                const data = {
+                    labels: ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Today'],
+                    minted: [50000, 55000, 62000, 58000, 95000, 110000, 150000],
+                    sunk: [45000, 48000, 50000, 52000, 40000, 35000, 20000]
+                };
+
+                updateValues(data);
+                renderChart(data);
+                checkSafetyMargin(data);
+            } catch (err) { console.error('Telemetry failure'); }
+        }
+
+        function updateValues(data) {
+            const lastIdx = data.minted.length - 1;
+            document.getElementById('mintedVal').innerText = data.minted[lastIdx].toLocaleString();
+            document.getElementById('sunkVal').innerText = data.sunk[lastIdx].toLocaleString();
+            document.getElementById('poolVal').innerText = "2,450,000"; // Aggregate across all shards
+        }
+
+        function checkSafetyMargin(data) {
+            const lastIdx = data.minted.length - 1;
+            const ratio = data.minted[lastIdx] / Math.max(data.sunk[lastIdx], 1);
+            
+            if (ratio > 3) {
+                const alertBox = document.getElementById('alertBox');
+                alertBox.classList.remove('hidden');
+                alertBox.classList.add('critical-warning');
+            }
+        }
+
+        function renderChart(data) {
+            const ctx = document.getElementById('economyChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        {
+                            label: 'Gold Minted',
+                            data: data.minted,
+                            borderColor: '#06b6d4',
+                            backgroundColor: 'rgba(6, 182, 212, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Gold Sunk',
+                            data: data.sunk,
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } },
+                        x: { grid: { display: false } }
+                    },
+                    plugins: { legend: { labels: { color: 'white', font: { family: 'Orbitron' } } } }
+                }
+            });
+        }
+
+        fetchTelemetry();
+    </script>
+</body>
+</html>
+

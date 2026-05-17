@@ -1,0 +1,39 @@
+{
+    "units": {
+        "INFANTRY": {
+            "baseHealth": 100,
+            "moveSpeed": 5.0,
+            "attackRange": 1.5,
+            "attackDamage": 15,
+            "goldCost": 50,
+            "trainingTime": 10
+        },
+        "ARCHER": {
+            "baseHealth": 60,
+            "moveSpeed": 6.0,
+            "attackRange": 8.0,
+            "attackDamage": 12,
+            "goldCost": 75,
+            "trainingTime": 15
+        },
+        "CAVALRY": {
+            "baseHealth": 200,
+            "moveSpeed": 12.0,
+            "attackRange": 2.0,
+            "attackDamage": 25,
+            "goldCost": 150,
+            "trainingTime": 30
+        }
+    },
+    "buildings": {
+        "TOWNHALL": {
+            "baseHealth": 2000,
+            "upgradeMultiplier": 1.5
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "lastUpdated": "2026-05-14T00:00:00Z"
+    }
+}
+

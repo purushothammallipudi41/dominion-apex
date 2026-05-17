@@ -11,6 +11,7 @@
         <div class="flex gap-4">
             <button onclick="switchTab('support')" id="btn-support" class="bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-500">Support Queue</button>
             <button onclick="switchTab('cheat')" id="btn-cheat" class="bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600">Cheat Tracing</button>
+            <button onclick="switchTab('reviews')" id="btn-reviews" class="bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600">App Store Feed</button>
         </div>
     </div>
     
@@ -42,17 +43,94 @@
         </div>
     </div>
 
+    <!-- App Store Feed View -->
+    <div id="view-reviews" style="display:none;">
+        <h2 class="text-xl font-bold text-blue-400 mb-4">External Player Feedback (App Store)</h2>
+        <div class="space-y-4" id="review-list">
+            <!-- Reviews injected here -->
+        </div>
+    </div>
+
+    <!-- 5. ADMINISTRATIVE HUD UTILITY PANEL -->
+    <div id="inferno-controller" class="fixed bottom-10 right-10 w-80 glass p-6 rounded-2xl border-2 border-orange-500/50 shadow-[0_0_30px_rgba(249,115,22,0.2)]">
+        <h3 class="text-orange-500 font-bold text-sm tracking-widest uppercase mb-4">Inferno Live Controller</h3>
+        <div class="space-y-4">
+            <div>
+                <label class="text-[10px] text-slate-500 uppercase">Event Title</label>
+                <input type="text" id="flash-title" placeholder="e.g. MIDNIGHT MADNESS" class="w-full bg-slate-900 border border-slate-700 text-xs p-2 rounded text-white">
+            </div>
+            <div>
+                <label class="text-[10px] text-slate-500 uppercase">Multiplier (1.0x - 3.0x)</label>
+                <input type="range" id="flash-mult" min="1.0" max="3.0" step="0.1" value="2.0" class="w-full accent-orange-500" oninput="document.getElementById('mult-val').innerText = this.value + 'x'">
+                <span id="mult-val" class="text-xs text-orange-400 font-bold">2.0x</span>
+            </div>
+            <div>
+                <label class="text-[10px] text-slate-500 uppercase">Duration (Minutes)</label>
+                <select id="flash-dur" class="w-full bg-slate-900 border border-slate-700 text-xs p-2 rounded text-white">
+                    <option value="15">15 MINS</option>
+                    <option value="30">30 MINS</option>
+                    <option value="60">1 HOUR</option>
+                </select>
+            </div>
+            <button onclick="launchFlashEvent()" class="w-full bg-orange-600 hover:bg-orange-500 text-white font-bold py-2 rounded-lg shadow-lg shadow-orange-600/20 transition-all uppercase text-xs">Launch Global Flash Event</button>
+        </div>
+    </div>
+
     <script>
         // --- Tab Logic ---
         function switchTab(tab) {
             document.getElementById('view-support').style.display = tab === 'support' ? 'block' : 'none';
             document.getElementById('view-cheat').style.display = tab === 'cheat' ? 'block' : 'none';
+            document.getElementById('view-reviews').style.display = tab === 'reviews' ? 'block' : 'none';
             
             document.getElementById('btn-support').className = tab === 'support' ? 'bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-500' : 'bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600';
             document.getElementById('btn-cheat').className = tab === 'cheat' ? 'bg-red-600 text-white px-4 py-2 rounded font-bold hover:bg-red-500' : 'bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600';
+            document.getElementById('btn-reviews').className = tab === 'reviews' ? 'bg-blue-600 text-white px-4 py-2 rounded font-bold hover:bg-blue-500' : 'bg-slate-700 text-slate-300 px-4 py-2 rounded font-bold hover:bg-slate-600';
 
             if (tab === 'support') fetchTickets();
             if (tab === 'cheat') fetchFlagged();
+            if (tab === 'reviews') fetchReviews();
+        }
+
+        async function fetchReviews() {
+            try {
+                const res = await fetch('/api/admin/feedback/reviews');
+                const reviews = await res.json();
+                const container = document.getElementById('review-list');
+                
+                container.innerHTML = reviews.map(r => `
+                    <div class="p-4 rounded-xl border ${r.sentimentScore === 'NEGATIVE_CRITICAL' ? 'bg-red-950/40 border-red-500' : 'bg-slate-800 border-slate-700'}">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <span class="text-xs font-bold px-2 py-1 bg-slate-700 rounded text-white mr-2">${r.platform}</span>
+                                <span class="text-sm font-bold text-yellow-400">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span>
+                                <h4 class="text-white font-bold mt-2">${r.title || 'No Title'}</h4>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs text-slate-500">${new Date(r.timestamp).toLocaleDateString()}</p>
+                                <p class="text-xs font-bold ${r.sentimentScore === 'NEGATIVE_CRITICAL' ? 'text-red-400' : 'text-emerald-400'} mt-1">${r.sentimentScore}</p>
+                            </div>
+                        </div>
+                        <p class="text-sm text-slate-300 mt-3 italic">"${r.body}"</p>
+                        <div class="mt-4 pt-4 border-t border-slate-700/50 flex justify-between items-center">
+                            <span class="text-xs text-slate-500">Author: ${r.author}</span>
+                            <button onclick="tracePlayer('${r.author}')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] px-3 py-1 rounded font-bold transition">TRACE INTERNAL ACCOUNT</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) {}
+        }
+
+        async function tracePlayer(username) {
+            try {
+                const res = await fetch(\`/api/admin/feedback/trace-player/\${encodeURIComponent(username)}\`);
+                if (res.ok) {
+                    const user = await res.json();
+                    alert(\`PLAYER MATCHED:\nID: \${user._id}\nUsername: \${user.username}\nRole: \${user.role}\nLast Login: \${new Date(user.lastLogin).toLocaleString()}\`);
+                } else {
+                    alert('No matching internal player found for this review author.');
+                }
+            } catch (e) {}
         }
 
         // --- Support Queue Logic ---
@@ -77,6 +155,19 @@
                         </div>
                     `;
 
+                    let bountyHtml = t.category === 'BUG' || t.category === 'EXPLOIT' ? `
+                        <div class="mt-4 pt-4 border-t border-slate-700">
+                            <p class="text-[10px] text-slate-500 uppercase font-bold mb-2">Bug Bounty Override</p>
+                            <select id="bounty-${t._id}" class="w-full bg-slate-900 border border-slate-700 text-xs p-1 rounded mb-2">
+                                <option value="NONE">SELECT TIER</option>
+                                <option value="LOW">LOW (500G)</option>
+                                <option value="MEDIUM">MEDIUM (2000G)</option>
+                                <option value="HIGH">HIGH (10000G + Badge)</option>
+                            </select>
+                            <button onclick="dispatchBounty('${t._id}')" class="w-full bg-indigo-600 text-white font-bold py-1 rounded text-sm hover:bg-indigo-500">APPROVE & DISPATCH</button>
+                        </div>
+                    ` : '';
+
                     card.innerHTML = `
                         <div class="flex justify-between items-center mb-2">
                             <span class="text-xs font-bold px-2 py-1 bg-slate-700 rounded text-white">${t.category}</span>
@@ -86,6 +177,7 @@
                         <div class="text-sm text-slate-400 mb-4">By: ${t.username}</div>
                         <p class="text-sm text-slate-300 italic">"${t.message}"</p>
                         ${metaHtml}
+                        ${bountyHtml}
                         <div class="mt-4 flex gap-2">
                             <button onclick="updateStatus('${t._id}', 'IN_REVIEW')" class="flex-1 bg-yellow-500 text-black font-bold py-1 rounded text-sm hover:bg-yellow-400">MARK IN-REVIEW</button>
                             <button onclick="updateStatus('${t._id}', 'RESOLVED')" class="flex-1 bg-emerald-500 text-black font-bold py-1 rounded text-sm hover:bg-emerald-400">RESOLVE</button>
@@ -99,6 +191,45 @@
         async function updateStatus(ticketId, status) {
             alert(`Mock: Ticket ${ticketId} status updated to ${status}.`);
             fetchTickets();
+        }
+
+        async function dispatchBounty(ticketId) {
+            // ... (existing logic)
+        }
+
+        async function launchFlashEvent() {
+            const title = document.getElementById('flash-title').value;
+            const mult = document.getElementById('flash-mult').value;
+            const dur = document.getElementById('flash-dur').value;
+
+            if (!title) {
+                alert('Please provide a flash event title.');
+                return;
+            }
+
+            if (!confirm(`ACTIVATE ${mult}x FLASH EVENT: "${title}" for ${dur} minutes?`)) return;
+
+            try {
+                const res = await fetch('/api/admin/trigger-flash-inferno', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: localStorage.getItem('rts_userId'),
+                        targetDurationMinutes: parseInt(dur),
+                        pointMultiplier: parseFloat(mult),
+                        overrideTitle: title
+                    })
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    alert('GLOBAL FLASH EVENT DEPLOYED!');
+                } else {
+                    alert('Deployment Failed: ' + data.msg);
+                }
+            } catch (err) {
+                console.error('Flash trigger error:', err);
+            }
         }
 
         // --- Cheat Tracing Logic ---
@@ -155,4 +286,4 @@
     </script>
 </body>
 </html>
-创新
+

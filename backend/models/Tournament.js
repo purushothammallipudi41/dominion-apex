@@ -19,4 +19,4 @@ const TournamentSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('Tournament', TournamentSchema);
-创新
+

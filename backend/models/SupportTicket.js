@@ -13,8 +13,11 @@ const SupportTicketSchema = new mongoose.Schema({
     lastJsError: { type: String, default: 'NONE' }
   },
   status: { type: String, enum: ['OPEN', 'IN_REVIEW', 'RESOLVED'], default: 'OPEN' },
+  isBugBountyEligible: { type: Boolean, default: false },
+  bountyTier: { type: String, enum: ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], default: 'NONE' },
+  bountyStatus: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED', 'REWARDED'], default: 'PENDING' },
   createdAt: { type: Date, default: Date.now }
 });
 
 module.exports = mongoose.model('SupportTicket', SupportTicketSchema);
-创新
+

@@ -1,0 +1,390 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap');
+
+:root {
+    --obsidian-bg: #0f172a;
+    --imperial-brown: #3d2b1f;
+    --imperial-brown-dark: #2d1b0f;
+    --gold-filigree: #facc15;
+    --amber-neon: #fbbf24;
+    --stone-texture: url('https://www.transparenttextures.com/patterns/black-linen-2.png');
+    --glass-blur: blur(12px);
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--obsidian-bg);
+    font-family: 'Outfit', sans-serif;
+    color: #e2e8f0;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+canvas {
+    display: block;
+    image-rendering: crisp-edges;
+}
+
+/* Base HUD Container - Full Screen Landscape */
+#hud-overlay {
+    z-index: 100;
+}
+
+/* Medieval Text Styles */
+.font-black { font-weight: 900; }
+.tracking-widest { letter-spacing: 0.15em; }
+
+/* PANEL BASES */
+.panel-base {
+    background: rgba(30, 41, 59, 0.7);
+    background-image: var(--stone-texture);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* CIRCULAR ACTION BUTTONS */
+button {
+    cursor: pointer;
+    outline: none;
+}
+
+.action-row-btn {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.action-row-btn:hover {
+    transform: translateY(-5px);
+}
+
+.action-row-btn:active {
+    transform: scale(0.95);
+}
+
+/* RESOURCE RIBBON & STACK */
+#resource-panel {
+    background: linear-gradient(to right, rgba(0,0,0,0.6), rgba(0,0,0,0.2));
+}
+
+.resource-item {
+    position: relative;
+    transition: transform 0.2s;
+}
+
+.resource-item:hover {
+    transform: scale(1.05);
+}
+
+/* SYSTEM TICKER ANIMATION */
+@keyframes tickerMove {
+    0% { transform: translateX(100%); }
+    100% { transform: translateX(-100%); }
+}
+
+#system-ticker {
+    animation: tickerMove 15s linear infinite;
+}
+
+/* CONTEXTUAL MENU */
+#contextual-menu {
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(250, 204, 21, 0.5);
+    animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#contextual-menu .action-btn {
+    width: 100%;
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 11px;
+    font-weight: 900;
+    color: #ffffff;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: transparent;
+    border: none;
+}
+
+#contextual-menu .action-btn:hover {
+    background: rgba(250, 204, 21, 0.2);
+    color: var(--gold-filigree);
+    transform: translateX(5px);
+}
+
+/* ACTION DRAWER ITEMS */
+.action-item {
+    background: rgba(61, 43, 31, 0.9);
+    background-image: var(--stone-texture);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--gold-filigree);
+    border-radius: 8px;
+    padding: 8px 12px;
+    min-width: 180px;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.6);
+    animation: slideInRight 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.action-item .task-name {
+    font-size: 9px;
+    font-weight: 900;
+    text-transform: uppercase;
+    color: var(--gold-filigree);
+    letter-spacing: 0.05em;
+}
+
+.action-item .timer {
+    font-size: 11px;
+    font-weight: 900;
+    color: #ffffff;
+    text-align: right;
+    margin: 4px 0;
+}
+
+.action-item .progress-bg {
+    width: 100%;
+    height: 6px;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.action-item .progress-bar {
+    height: 100%;
+    background: linear-gradient(to right, #facc15, #fbbf24);
+    box-shadow: 0 0 10px rgba(250, 204, 21, 0.5);
+}
+
+/* PANEL TRANSITIONS */
+#build-panel.open {
+    bottom: 0 !important;
+}
+
+/* ANIMATIONS */
+@keyframes popIn {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes slideUp {
+    from { transform: translateY(30px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes slideInRight {
+    from { transform: translateX(100px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes pulseBorder {
+    0% { border-color: rgba(250, 204, 21, 0.3); }
+    50% { border-color: rgba(250, 204, 21, 1); box-shadow: 0 0 15px rgba(250, 204, 21, 0.4); }
+    100% { border-color: rgba(250, 204, 21, 0.3); }
+}
+
+.animate-pulse-border {
+    animation: pulseBorder 2s infinite;
+}
+
+/* UTILS */
+.hidden { display: none !important; }
+
+:root {
+    --imperial-gold: #facc15;
+    --imperial-gold-dark: #a16207;
+    --imperial-bg: #1e293b;
+    --imperial-bg-dark: #0f172a;
+    --rpg-wood: #3d2b1f;
+    --rpg-stone: #475569;
+}
+
+.rpg-frame {
+    background: var(--imperial-bg);
+    border: 4px solid var(--imperial-gold);
+    border-image: linear-gradient(to bottom, var(--imperial-gold), var(--imperial-gold-dark)) 1;
+    box-shadow: 0 0 50px rgba(0,0,0,0.8), inset 0 0 20px rgba(250,204,21,0.2);
+}
+
+.rpg-panel-header {
+    background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
+    border-bottom: 2px solid var(--imperial-gold);
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: rgba(0,0,0,0.2);
+    border-radius: 10px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--imperial-gold);
+    border-radius: 10px;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.animate-fadeIn {
+    animation: fadeIn 0.3s ease-out forwards;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* Custom Scrollbar for Action Drawer */
+#action-drawer::-webkit-scrollbar {
+    width: 4px;
+}
+#action-drawer::-webkit-scrollbar-track {
+    background: transparent;
+}
+#action-drawer::-webkit-scrollbar-thumb {
+    background: var(--gold-filigree);
+    border-radius: 2px;
+}
+
+/* RETRACTABLE HUD */
+#main-action-bar {
+    transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#main-action-bar.hidden-bar {
+    transform: translateY(150px);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* AETHER ENGINEERING SANCTUM BUILD STYLES */
+#build-panel {
+    transition: bottom 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#build-panel.open {
+    bottom: 0 !important;
+}
+
+/* Build Cards Styling */
+.build-card {
+    min-width: 220px;
+    max-width: 220px;
+    height: calc(100% - 10px);
+    background: rgba(30, 41, 59, 0.6);
+    backdrop-filter: var(--glass-blur);
+    border: 2px solid rgba(255, 255, 255, 0.05);
+    border-radius: 28px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    animation: cardSlideIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.build-card:hover {
+    transform: translateY(-8px);
+    border-color: var(--gold-filigree);
+    box-shadow: 0 20px 40px rgba(250, 204, 21, 0.15);
+    background: rgba(30, 41, 59, 0.85);
+}
+
+.build-card .card-icon-container {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    margin-bottom: 12px;
+    transition: all 0.3s ease;
+}
+
+.build-card:hover .card-icon-container {
+    background: rgba(250, 204, 21, 0.1);
+    border-color: var(--gold-filigree);
+    transform: scale(1.1) rotate(5deg);
+    box-shadow: 0 0 20px rgba(250, 204, 21, 0.4);
+}
+
+/* Locked Card and Lock Overlay */
+.build-card.locked-card {
+    border-color: rgba(255, 255, 255, 0.03);
+}
+
+.build-card.locked-card .card-icon-container {
+    opacity: 0.3;
+}
+
+.build-card .lock-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 10;
+    pointer-events: none;
+}
+
+.build-card.locked-card:hover .lock-overlay {
+    opacity: 1;
+}
+
+@keyframes cardSlideIn {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float {
+    0% { transform: translateY(-6px); }
+    50% { transform: translateY(-16px); }
+    100% { transform: translateY(-6px); }
+}
+
+.animate-float {
+    animation: float 2.5s ease-in-out infinite;
+}
+
+.blueprint-viewport {
+    perspective: 800px;
+}
+
+.iso-ground {
+    box-shadow: 0 8px 24px rgba(0,0,0,0.6), inset 0 0 15px rgba(250,204,21,0.15);
+}
+
+.build-card {
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.build-card:hover {
+    transform: translateY(-8px) scale(1.02);
+    border-color: #facc15 !important;
+    box-shadow: 0 20px 40px rgba(250, 204, 21, 0.18);
+    background: rgba(30, 41, 59, 0.85);
+}

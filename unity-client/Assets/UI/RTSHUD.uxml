@@ -1,0 +1,74 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <Style src="project:/Assets/UI/RTSHUD.uss" />
+    <ui:VisualElement name="hud-root" class="hud-root">
+        
+        <!-- Orientation Lock Overlay -->
+        <ui:VisualElement name="rotation-overlay" class="rotation-overlay hidden">
+            <ui:Label text="🔄 PLEASE ROTATE DEVICE" class="rotation-text" />
+        </ui:VisualElement>
+        
+        <!-- Top Periphery: Resources -->
+        <ui:VisualElement name="top-periphery" class="periphery-container top-banner">
+            <ui:VisualElement class="resource-group">
+                <ui:Label name="timber-label" text="Timber: 0" class="resource-text" />
+                <ui:Label name="gold-label" text="Gold: 0" class="resource-text" />
+                <ui:Label name="food-label" text="Food: 0" class="resource-text" />
+            </ui:VisualElement>
+            <ui:VisualElement class="status-group">
+                <ui:Label name="status-label" text="STATE: PEACEFUL" class="status-text" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Left Margin: Events & Build Tray -->
+        <ui:VisualElement name="left-margin" class="periphery-container side-panel left-panel">
+            <ui:VisualElement name="event-stack" class="event-stack">
+                <ui:VisualElement class="event-card active-event">
+                    <ui:Label text="INFERNO EVENT" class="event-title" />
+                    <ui:Label text="01:45:22" class="event-timer" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Collapsible Construction Tray -->
+            <ui:VisualElement name="build-tray" class="build-tray tray-collapsed">
+                <ui:Button class="circle-btn tray-icon" text="🪓" />
+                <ui:Button class="circle-btn tray-icon" text="🌾" />
+                <ui:Button class="circle-btn tray-icon" text="⛏️" />
+            </ui:VisualElement>
+            <ui:Button name="build-tray-toggle" class="circle-btn build-btn" text="🏗️" />
+        </ui:VisualElement>
+
+        <!-- Right Margin: Contextual Action Drawer -->
+        <ui:VisualElement name="right-margin" class="periphery-container side-panel right-panel">
+            <ui:VisualElement name="context-drawer" class="context-drawer drawer-closed">
+                <ui:Label name="drawer-title" text="BUILDING NAME" class="drawer-header" />
+                <ui:VisualElement name="drawer-content" class="drawer-content">
+                    <!-- Dynamic buttons injected here -->
+                </ui:VisualElement>
+                <ui:Button name="deselect-btn" class="deselect-btn" text="DESELECT" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Bottom Periphery: Command Dock -->
+        <ui:VisualElement name="bottom-periphery" class="periphery-container bottom-dock">
+            <ui:VisualElement class="dock-container">
+                <ui:Button name="items-btn" class="circle-btn dock-btn" text="🎒" />
+                <ui:Button name="quest-btn" class="circle-btn dock-btn" text="📜">
+                    <ui:VisualElement name="badge-quest" class="badge-container hidden">
+                        <ui:Label text="0" class="badge-text" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="alliance-btn" class="circle-btn dock-btn" text="🛡️" />
+                <ui:Button name="mail-btn" class="circle-btn dock-btn" text="✉️">
+                    <ui:VisualElement name="badge-mail" class="badge-container hidden">
+                        <ui:Label text="0" class="badge-text" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="hero-btn" class="circle-btn dock-btn" text="👤" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Coordinates Display -->
+        <ui:Label name="coords-display" text="COORD: 0000, 0000" class="coords-text" />
+
+    </ui:VisualElement>
+</ui:UXML>

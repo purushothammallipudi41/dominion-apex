@@ -1,1573 +1,2047 @@
-/**
- * Dominion Apex - Multi-Mode Strategic Engine
- */
+// Dominion Apex - Tactical RTS Engine (v2.5 High-Fidelity Sync)
 
-// --- Mobile Asset Preloader Screen ---
-const ASSET_MANIFEST = [
-    '/assets/townhall_lvl1.png',
-    '/assets/townhall_lvl5.png',
-    '/assets/townhall_lvl10.png',
-    '/assets/infantry_sprite.png',
-    '/assets/cavalry_sprite.png',
-    '/assets/archer_sprite.png',
-    '/assets/world_tileset.png',
-    '/audio/ambient_town.mp3',
-    '/audio/battle_clash.mp3',
-    '/audio/victory_fanfare.mp3'
-];
-
-async function preloadGameAssets() {
-    const preloader = document.getElementById('mobilePreloader');
-    const bar = document.getElementById('preloadProgressBar');
-    const counter = document.getElementById('preloadCounter');
-    const percent = document.getElementById('preloadPercent');
-    
-    if (!preloader) return;
-
-    let loadedCount = 0;
-    const totalCount = ASSET_MANIFEST.length;
-
-    // Start loading
-    const promises = ASSET_MANIFEST.map(async (path) => {
-        try {
-            if (path.endsWith('.png') || path.endsWith('.jpg')) {
-                const img = new Image();
-                img.src = path;
-                // Wait for image to be ready
-                await new Promise((resolve) => {
-                    img.onload = resolve;
-                    img.onerror = resolve;
-                });
-            } else if (path.endsWith('.mp3') || path.endsWith('.wav')) {
-                const audio = new Audio();
-                audio.src = path;
-                await new Promise((resolve) => {
-                    audio.addEventListener('canplaythrough', resolve, { once: true });
-                    setTimeout(resolve, 2000); // Fallback
-                });
-            }
-        } catch (e) {
-            console.warn(`[Preloader] Failed: \${path}`);
-        }
-        
-        loadedCount++;
-        const progress = Math.floor((loadedCount / totalCount) * 100);
-        if (bar) bar.style.width = \`\${progress}%\`;
-        if (percent) percent.innerText = \`\${progress}%\`;
-        if (counter) counter.innerText = \`Loading Assets... (\${loadedCount}/\${totalCount})\`;
-    });
-
-    await Promise.all(promises);
-
-    // 4. CONTEXT HANDSHAKE CLEARANCE
-    setTimeout(() => {
-        preloader.style.opacity = '0';
-        setTimeout(() => {
-            preloader.style.display = 'none';
-        }, 800);
-    }, 1000);
-}
-
-preloadGameAssets();
-
-
-// --- i18n Localization Engine ---
-window.gameDictionary = {};
-
-async function loadLanguage(langCode) {
-    try {
-        const res = await fetch(`/locales/${langCode}.json`);
-        if (res.ok) {
-            window.gameDictionary = await res.json();
-            translateUIElements();
-        }
-    } catch (err) {
-        console.error('Failed to load language dictionary:', err);
-    }
-}
-
-function translateUIElements() {
-    const elements = document.querySelectorAll('[data-i18n]');
-    elements.forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (window.gameDictionary[key]) {
-            el.innerHTML = window.gameDictionary[key];
-        }
-    });
-}
-
-const savedLang = localStorage.getItem('rts_language');
-const defaultLang = savedLang || (navigator.language.startsWith('zh') ? 'zh' : navigator.language.startsWith('es') ? 'es' : 'en');
-localStorage.setItem('rts_language', defaultLang);
-loadLanguage(defaultLang);
-// ---------------------------------
-
-// --- Mobile Storage & Save-State Serialization ---
-const MobileStorage = {
-    // 2. ENCRYPTED CONFIGURATION WRITE
-    async set(key, value) {
-        if (typeof window.Capacitor === 'undefined') {
-            localStorage.setItem(key, JSON.stringify(value));
-            return;
-        }
-        const { Preferences } = window.Capacitor.Plugins;
-        await Preferences.set({ key, value: JSON.stringify(value) });
-    },
-
-    // 3. CACHED READER DECODER
-    async get(key) {
-        if (typeof window.Capacitor === 'undefined') {
-            const val = localStorage.getItem(key);
-            try { return val ? JSON.parse(val) : null; } catch(e) { return val; }
-        }
-        const { Preferences } = window.Capacitor.Plugins;
-        const { value } = await Preferences.get({ key });
-        try { return value ? JSON.parse(value) : null; } catch(e) { return value; }
-    }
-};
-
-// 4. AUTOMATED HANDSHAKE STORAGE (Token Bypass)
-async function initAuthSession() {
-    const token = await MobileStorage.get('rts_token');
-    const userId = await MobileStorage.get('rts_userId');
-    
-    if (!token && !window.location.pathname.includes('login.html')) {
-        window.location.href = '/login.html';
-        return;
-    }
-    
-    if (token) {
-        window.socket = io({ auth: { token } });
-    }
-}
-
-initAuthSession();
-
-// --- Native Intent & Deep Routing Engine ---
-async function initDeepLinking() {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { App } = window.Capacitor.Plugins;
-
-    // 1. NATIVE INTENT ENGINE
-    App.addListener('appUrlOpen', data => {
-        console.log('[DeepLink] Intent Captured:', data.url);
-        routeDeepLinkIntent(data.url);
-    });
-}
-
-function routeDeepLinkIntent(incomingUrl) {
-    try {
-        // Expected format: app://hybridstrategy.com/coord?x=100&y=200
-        // Or: app://hybridstrategy.com/alliance?tag=WAR
-        const url = new URL(incomingUrl);
-        const path = url.pathname;
-        const params = url.searchParams;
-
-        // 3. CONTEXTUAL CANVAS NAVIGATION
-        if (path.includes('coord')) {
-            const x = parseInt(params.get('x'));
-            const y = parseInt(params.get('y'));
-            if (!isNaN(x) && !isNaN(y)) {
-                console.log(`[DeepLink] Panning to Coordinates: (\${x}, \${y})`);
-                viewMode = 'WORLD';
-                // Centering camera on coordinates
-                camera.x = -(x * 50) + (canvas.width / 2);
-                camera.y = -(y * 50) + (canvas.height / 2);
-            }
-        } 
-        // 4. ALLIANCE JOIN DIALOG
-        else if (path.includes('alliance')) {
-            const tag = params.get('tag');
-            if (tag) {
-                const modal = document.getElementById('alliance-invite-modal');
-                const text = document.getElementById('invite-text');
-                const btn = document.getElementById('accept-invite-btn');
-                
-                if (modal && text) {
-                    text.innerText = \`You have been invited to join the Alliance [\${tag}]. Accept Invite?\`;
-                    modal.style.display = 'flex';
-                    
-                    btn.onclick = () => {
-                        window.socket.emit('join_alliance', { tag });
-                        modal.style.display = 'none';
-                        alert(\`Recruitment successful. Welcome to [\${tag}]!\`);
-                    };
-                }
-            }
-        }
-    } catch (err) {
-        console.error('[DeepLink] Parsing Error:', err);
-    }
-}
-
-initDeepLinking();
-
+// 1. ENGINE CORE & CAMERA
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
+let viewMode = 'WORLD'; // WORLD, CITY, TACTICAL
+let canvasZoomScale = 1;
+
+const camera = { x: 0, y: 0, zoom: 1 };
+const gridSize = 50;
+window.viewMode = 'WORLD'; // 'WORLD' or 'TOWN'
+
+// 1.1 SOCKET.IO INITIALIZATION (Production Hardened)
+const socket = io({
+    auth: {
+        token: localStorage.getItem('token') || 'DEV_PREVIEW'
+    }
+});
+window.socket = socket;
+
+// 2. GAME STATE (LOCAL PERSISTENCE SYNC)
+// These now reference the global DominionState from StateManager.js
+const getPlayerGold = () => window.DominionState.resources.gold;
+const getPlayerTimber = () => window.DominionState.resources.timber;
+const getPlayerFood = () => window.DominionState.resources.food;
+const getPlayerElo = () => window.DominionState.resources.elo;
+
+const overworldCities = [
+    { id: 1, userId: 'CrazyShak', team: 'IG_B', x: 200, y: 300, level: 30, hp: 100, maxHp: 100 },
+    { id: 2, userId: 'Queen_Jade', team: 'VALOR', x: -500, y: -200, level: 25, hp: 80, maxHp: 100 },
+    { id: 3, userId: 'Iron_Fist', team: 'IG_B', x: 800, y: 1000, level: 42, hp: 95, maxHp: 100 },
+    { id: 4, userId: 'Shadow_Stalker', team: 'REAPER', x: 1200, y: -800, level: 35, hp: 100, maxHp: 100 },
+    { id: 5, userId: 'Golden_King', team: 'MIDAS', x: -1500, y: 1500, level: 50, hp: 100, maxHp: 100 }
+];
+
+const activeResourceNodes = [
+    { id: 'node_1', type: 'GOLD_MINE', coordinates: { x: 400, y: 100 } },
+    { id: 'node_2', type: 'LUMBER_MILL', coordinates: { x: -300, y: 600 } }
+];
+
+// Building Placement State
+window.isPlacementMode = false;
+window.placementType = null;
+window.ghostPos = { x: 0, y: 0 };
+const GRID_SIZE = 50;
+
+// Action Drawer State
+window.activeActions = [];
 
 // Fog of War State
-let visibleSectors = new Set(); // Set of 'x_y' keys
+window.exploredTiles = new Set();
+const EXPLORATION_RADIUS = 5; // Radius in grid cells
+const SCOUT_SPEED = 5; // Pixels per frame
+window.activeScouts = [];
 
-window.socket.on('sector_unit_update', (u) => {
-    let existing = units.find(unit => unit.id === u.id);
-    if (!existing) units.push(u);
-    else Object.assign(existing, u);
-    
-    // Auth visibility: Add to discovered sectors
-    const cellKey = `${Math.floor(u.x / 50)}_${Math.floor(u.y / 50)}`;
-    visibleSectors.add(cellKey);
-});
-
-// UI Logic
-const timberEl = document.getElementById('timber-val');
-const goldEl = document.getElementById('gold-val');
-const foodEl = document.getElementById('food-val');
-
-// Game State
-let viewMode = 'WORLD'; 
-let resources = { timber: 500, gold: 200, food: 300 };
-let units = [];
-let camera = { x: 0, y: 0 };
-
-// Rally UI State
-let rallyTarget = null;
-
-function showRallyPanel(x, y) {
-    rallyTarget = { x, y };
-    const panel = document.getElementById('rally-panel');
-    panel.style.bottom = '130px';
-    document.getElementById('target-coords').innerText = `Target: (${Math.floor(x)}, ${Math.floor(y)})`;
+// Initialize starting area
+for (let x = -5; x <= 5; x++) {
+    for (let y = -5; y <= 5; y++) {
+        window.exploredTiles.add(`${x},${y}`);
+    }
 }
 
-window.closeRally = () => {
-    document.getElementById('rally-panel').style.bottom = '-400px';
+// 3. HUD INITIALIZATION & SYNC
+window.onload = () => {
+    resizeCanvas();
+    startRenderLoop();
+    startSystemTicker();
+    
+    // Load state and update HUD
+    window.loadGameState();
+    
+    // Sync initial build button visibility with view mode
+    updateBuildBtnVisibility();
+    
+    console.log("[HUD] Tactical Interface Initialized with State Sync.");
 };
 
-window.submitRally = async () => {
-    const force = {
-        infantry: parseInt(document.getElementById('inf-slider').value),
-        cavalry: parseInt(document.getElementById('cav-slider').value),
-        archer: parseInt(document.getElementById('arc-slider').value)
-    };
-    const res = await fetch('/api/rally/join', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: localStorage.getItem('rts_userId'), targetX: rallyTarget.x, targetY: rallyTarget.y, force })
-    });
-    if (res.ok) {
-        alert('RALLY INITIATED');
-        window.closeRally();
-    }
-};
+window.addEventListener('resize', resizeCanvas);
 
-// --- High-Performance Particle Engine (Object Pooling) ---
-window.particlePool = [];
-const POOL_SIZE = 1000;
-
-class Particle {
-    constructor() {
-        this.active = false;
-        this.x = 0; this.y = 0;
-        this.vx = 0; this.vy = 0;
-        this.color = '#fff';
-        this.alpha = 1;
-        this.life = 0;
-        this.maxLife = 100;
-        this.type = 'EXPLOSION';
-    }
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    // Calculate scale for responsive HUD elements if needed
+    window.canvasZoomScale = 1; 
 }
 
-// 1. Particle Storage Layer: Pre-allocate pool
-for (let i = 0; i < POOL_SIZE; i++) {
-    window.particlePool.push(new Particle());
-}
-
-// 2. Engine Emitter Logic
-window.spawnParticles = (x, y, color, count, type) => {
-    // 3. VISUAL JUICE THROTTLING: Cap max particles at 150 in Low Power Mode
-    const activeLimit = window.lowPowerMode ? 150 : POOL_SIZE;
-    if (type === 'EXPLOSION') {
-        triggerStructuralExplosion();
-    }
-
-    for (let i = 0; i < POOL_SIZE; i++) {
-        if (!window.particlePool[i].active) {
-            const p = window.particlePool[i];
-            p.active = true;
-            p.x = x; p.y = y;
-            p.color = color;
-            p.type = type;
-            p.alpha = 1;
-            p.life = 0;
-            
-            if (type === 'EXPLOSION') {
-                const angle = Math.random() * Math.PI * 2;
-                const speed = Math.random() * 3 + 1;
-                p.vx = Math.cos(angle) * speed;
-                p.vy = Math.sin(angle) * speed;
-                p.maxLife = Math.random() * 30 + 30; // 30-60 frames
-            } else if (type === 'SMOKE_TRAIL') {
-                p.vx = (Math.random() - 0.5) * 0.5;
-                p.vy = (Math.random() - 0.5) * 0.5;
-                p.maxLife = Math.random() * 20 + 20; // 20-40 frames
-            }
-            
-            spawned++;
-            if (spawned >= count) break;
-        }
-    }
-};
-
-// 3. Behavior and Gravity Functions
-function updateAndDrawParticles() {
-    for (let i = 0; i < POOL_SIZE; i++) {
-        const p = window.particlePool[i];
-        if (p.active) {
-            p.x += p.vx;
-            p.y += p.vy;
-            p.life++;
-            
-            if (p.type === 'EXPLOSION') {
-                p.vy += 0.05; // Gravity
-                p.vx *= 0.98; // Friction
-                p.alpha = Math.max(0, 1 - (p.life / p.maxLife));
-            } else if (p.type === 'SMOKE_TRAIL') {
-                p.vy -= 0.02; // Rise slightly
-                p.vx *= 0.95;
-                p.alpha = Math.max(0, 1 - (p.life / p.maxLife));
-            }
-            
-            // 4. Canvas Cleanup Layer
-            if (p.life >= p.maxLife) {
-                p.active = false; // Instant recycle flag
-            } else {
-                ctx.save();
-                // 3. VISUAL JUICE THROTTLING: Bypass alpha-blending math in Low Power Mode
-                if (!window.lowPowerMode) {
-                    ctx.globalAlpha = p.alpha;
-                }
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(p.x + camera.x, p.y + camera.y, p.type === 'EXPLOSION' ? 3 : 2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-            }
-        }
-    }
-}
-
-// Adaptive Rendering Framework
-let targetFPS = 60;
-let fpsInterval = 1000 / targetFPS;
-let then = performance.now();
-let renderingPaused = false;
-
-// Gesture Input State
-window.canvasZoomScale = 1.0;
-window.initialTouchDistance = 0;
-window.isPinching = false;
-
-function render() {
-    requestAnimationFrame(render);
-    if (renderingPaused) return;
-    
-    const now = performance.now();
-    const elapsed = now - then;
-
-    // 2. ADAPTIVE RENDERING FRAMEWORK: FPS Gating
-    if (elapsed < fpsInterval) return;
-    then = now - (elapsed % fpsInterval);
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    // 4. RENDER LAYER MATRIX TRANSFORMATIONS
-    ctx.save();
-    ctx.scale(window.canvasZoomScale, window.canvasZoomScale);
-    
-    if (viewMode === 'WORLD') {
+// 4. RENDERING ENGINE
+function startRenderLoop() {
+    function render() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
         drawWorld();
-        drawCities();
-        drawFogOfWar();
-    } else {
-        units.forEach(u => {
-            ctx.beginPath(); ctx.arc(u.x + camera.x, u.y + camera.y, 10, 0, 7);
-            ctx.fillStyle = u.team === 'player' ? '#00f2ff' : '#ff4444'; ctx.fill();
-            
-            // Smoke trail emitter simulation
-            if (Math.random() > 0.8) {
-                spawnParticles(u.x, u.y, '#94a3b8', 1, 'SMOKE_TRAIL');
-            }
-            
-            // i18n Canvas Localization for Unit Tooltips
-            ctx.fillStyle = 'white';
-            ctx.font = '12px sans-serif';
-            const teamLabel = u.team === 'player' ? (window.gameDictionary['ally'] || 'Ally') : (window.gameDictionary['enemy'] || 'Enemy');
-            ctx.fillText(teamLabel, u.x + camera.x - 15, u.y + camera.y - 15);
-        });
+        renderMarchArrows(ctx);
+        renderCities(ctx);
+        renderResourceNodes(ctx);
+        
+        // Render Fog of War
+        if (window.viewMode === 'WORLD') {
+            drawFogOfWar();
+            updateScouts();
+        }
+
+        if (window.isPlacementMode) {
+            renderPlacementGhost(ctx);
+        }
+        
+        updateHUDActions();
+        renderMiniMapViewport();
+        
+        requestAnimationFrame(render);
     }
-    
-    updateAndDrawParticles();
-    ctx.restore();
+    render();
 }
 
 function drawWorld() {
-    const tileSize = 50;
-    ctx.strokeStyle = '#1e293b';
-    for (let i = -10; i < 20; i++) {
-        let x = i * tileSize + (camera.x % tileSize);
+    if (window.viewMode === 'TOWN') {
+        drawTown();
+        return;
+    }
+
+    // 1. Render Biomes
+    const worldSize = 4000;
+    const halfSize = worldSize / 2;
+    
+    // Forest Zone (Center)
+    ctx.fillStyle = '#0f172a'; // Deep Navy Base
+    ctx.fillRect(-halfSize + camera.x, -halfSize + camera.y, worldSize, worldSize);
+
+    // Desert Zone (East)
+    ctx.fillStyle = '#3d2b1f'; // Sandy Brown
+    ctx.globalAlpha = 0.3;
+    ctx.fillRect(800 + camera.x, -halfSize + camera.y, halfSize, worldSize);
+    ctx.globalAlpha = 1.0;
+
+    // Snowy Zone (North)
+    ctx.fillStyle = '#1e293b'; // Icy Blue
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(-halfSize + camera.x, -halfSize + camera.y, worldSize, halfSize / 2);
+    ctx.globalAlpha = 1.0;
+
+    // 2. Draw Grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    
+    for (let x = (camera.x % gridSize); x < canvas.width; x += gridSize) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
-        let y = i * tileSize + (camera.y % tileSize);
+    }
+    for (let y = (camera.y % gridSize); y < canvas.height; y += gridSize) {
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
     }
 }
 
 function drawFogOfWar() {
-    const cellSize = 50;
-    ctx.fillStyle = 'rgba(10, 10, 12, 0.855)';
+    const startX = Math.floor(-camera.x / gridSize) - 1;
+    const startY = Math.floor(-camera.y / gridSize) - 1;
+    const endX = startX + Math.ceil(canvas.width / gridSize) + 2;
+    const endY = startY + Math.ceil(canvas.height / gridSize) + 2;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
     
-    for (let x = 0; x < canvas.width; x += cellSize) {
-        for (let y = 0; y < canvas.height; y += cellSize) {
-            const worldX = x - camera.x;
-            const worldY = y - camera.y;
-            const cellKey = `${Math.floor(worldX / cellSize)}_${Math.floor(worldY / cellSize)}`;
-            
-            if (!visibleSectors.has(cellKey)) {
-                ctx.fillRect(x, y, cellSize, cellSize);
+    for (let x = startX; x < endX; x++) {
+        for (let y = startY; y < endY; y++) {
+            if (!window.exploredTiles.has(`${x},${y}`)) {
+                ctx.fillRect(x * gridSize + camera.x, y * gridSize + camera.y, gridSize, gridSize);
             }
         }
     }
 }
 
-// --- Mobile Touch & Gesture Logic ---
-canvas.addEventListener('touchstart', (e) => {
-    // 2. TOUCH RADIUS MATHEMATICS: Capture multi-touch pinch starting state
-    if (e.touches.length === 2) {
-        window.isPinching = true;
-        window.initialTouchDistance = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
-        );
-        window.startZoomScale = window.canvasZoomScale;
-    }
-}, { passive: false });
+function updateScouts() {
+    window.activeScouts = window.activeScouts.filter(scout => {
+        const dx = scout.targetX - scout.x;
+        const dy = scout.targetY - scout.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
 
-canvas.addEventListener('touchmove', (e) => {
-    // 3. ADAPTIVE SCALE COMPRESSION: Calculate real-time scaling ratio
-    if (window.isPinching && e.touches.length === 2) {
-        e.preventDefault(); // Prevent browser zoom
-        
-        const currentDistance = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
-        );
-        
-        if (window.initialTouchDistance > 0) {
-            const ratio = currentDistance / window.initialTouchDistance;
-            // Apply scale and restrict boundaries between 0.5x and 2.0x
-            window.canvasZoomScale = Math.min(Math.max(window.startZoomScale * ratio, 0.5), 2.0);
+        if (dist < SCOUT_SPEED) {
+            // Arrived at target
+            revealArea(scout.targetX, scout.targetY);
+            return false;
         }
-    }
-}, { passive: false });
 
-canvas.addEventListener('touchend', (e) => {
-    if (e.touches.length < 2) {
-        window.isPinching = false;
-    }
-});
-    // Demo: Fetch 'APEX' banner
-    try {
-        const res = await fetch('/api/alliance/achievements/APEX');
-        if (res.ok) {
-            const data = await res.json();
-            allianceBanners['APEX'] = data.bannerConfig;
-        }
-    } catch(e) {}
+        const vx = (dx / dist) * SCOUT_SPEED;
+        const vy = (dy / dist) * SCOUT_SPEED;
+        scout.x += vx;
+        scout.y += vy;
+
+        // Reveal along the way
+        revealArea(scout.x, scout.y, 2);
+
+        // Draw Scout
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(scout.x + camera.x, scout.y + camera.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Draw line to target
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.3)';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(scout.x + camera.x, scout.y + camera.y);
+        ctx.lineTo(scout.targetX + camera.x, scout.targetY + camera.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        return true;
+    });
 }
-fetchBanners();
 
-function drawBanners(x, y, allianceTag) {
-    const config = allianceBanners[allianceTag];
-    if (!config) return;
+function revealArea(worldX, worldY, radius = EXPLORATION_RADIUS) {
+    const gridX = Math.floor(worldX / gridSize);
+    const gridY = Math.floor(worldY / gridSize);
 
-    const size = 20;
-    const bx = x + camera.x - size / 2;
-    const by = y + camera.y - size - 25;
+    for (let x = -radius; x <= radius; x++) {
+        for (let y = -radius; y <= radius; y++) {
+            if (x * x + y * y <= radius * radius) {
+                const key = `${gridX + x},${gridY + y}`;
+                if (!window.exploredTiles.has(key)) {
+                    window.exploredTiles.add(key);
+                    // Sync new exploration to backend
+                    socket.emit('tile_explored', { tileKey: key });
+                }
+            }
+        }
+    }
+}
 
-    const assetMap = {
-        'DEFAULT_BG': '#475569', 'DESERT_BACKGROUND': '#ca8a04',
-        'DEFAULT_EMBLEM': '🛡️', 'IRON_WALL_EMBLEM': '🏰', 'WOLF_EMBLEM': '🐺',
-        'DEFAULT_BORDER': 'transparent', 'GOLD_BORDER': '#facc15'
-    };
+window.scoutLocation = (x, y) => {
+    console.log(`[SCOUT] Mission launched to ${x}, ${y}`);
+    window.activeScouts.push({
+        x: 0, // Always starts from home base (0,0) for now
+        y: 0,
+        targetX: x,
+        targetY: y
+    });
+    
+    // Sync scout movement to backend for other players to see
+    socket.emit('scout_launch', { targetX: x, targetY: y });
+    
+    window.triggerSystemTicker(`Scout mission launched to [X:${Math.round(x)} Y:${Math.round(y)}]`);
+};
 
-    ctx.save();
-    // 5. OVERWORLD GRAPHIC INJECTION: Render multi-layered badge
-    ctx.fillStyle = assetMap[config.background] || '#444';
-    ctx.fillRect(bx, by, size, size * 1.5);
+function renderCities(ctx) {
+    overworldCities.forEach(city => {
+        // Hide city if in fog
+        const gridX = Math.floor(city.x / gridSize);
+        const gridY = Math.floor(city.y / gridSize);
+        if (!window.exploredTiles.has(`${gridX},${gridY}`)) return;
 
-    ctx.fillStyle = 'white';
-    ctx.font = '14px serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(assetMap[config.emblem] || '🛡️', bx + size / 2, by + size / 2 + 5);
-
-    const borderColor = assetMap[config.border];
-    if (borderColor && borderColor !== 'transparent') {
-        ctx.strokeStyle = borderColor;
+        const sx = city.x + camera.x;
+        const sy = city.y + camera.y;
+        
+        // Draw Glowing Footprint (Screenshot Style)
+        ctx.save();
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = city.team === 'IG_B' ? '#3b82f6' : '#ef4444';
+        ctx.strokeStyle = city.team === 'IG_B' ? '#3b82f6' : '#ef4444';
         ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, size, size * 1.5);
-    }
-    ctx.restore();
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 10, 40, 20, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // City Model Placeholder
+        ctx.fillStyle = '#3d2b1f';
+        ctx.beginPath();
+        ctx.moveTo(sx - 20, sy + 10);
+        ctx.lineTo(sx, sy - 30);
+        ctx.lineTo(sx + 20, sy + 10);
+        ctx.fill();
+
+        // Team & Name Label
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(sx - 50, sy - 55, 100, 15);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px Outfit';
+        ctx.textAlign = 'center';
+        ctx.fillText(`(${city.team}) ${city.userId}`, sx, sy - 44);
+
+        // Health Bar
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx - 30, sy - 38, 60, 4);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(sx - 30, sy - 38, (city.hp / city.maxHp) * 60, 4);
+
+        // Level Banner
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(sx + 35, sy - 10, 20, 20);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'black 10px Outfit';
+        ctx.fillText(city.level, sx + 45, sy + 4);
+    });
 }
 
-function drawCities() {
-    // In this simulation, units with type 'CITY' are persistent nodes
-    units.forEach(u => {
-        if (u.type === 'CITY' || u.id.includes('city')) {
-            const x = u.x + camera.x;
-            const y = u.y + camera.y;
-            
-            // Draw City Node
-            ctx.fillStyle = '#64748b';
-            ctx.fillRect(x - 20, y - 20, 40, 40);
-            ctx.strokeStyle = '#94a3b8';
-            ctx.strokeRect(x - 20, y - 20, 40, 40);
+function renderMarchArrows(ctx) {
+    const dashOffset = (Date.now() / 20) % 40;
+    window.activeActions.forEach(action => {
+        if (action.targetPos) {
+            const startX = 0 + camera.x; // Player city at 0,0
+            const startY = 0 + camera.y;
+            const endX = action.targetPos.x + camera.x;
+            const endY = action.targetPos.y + camera.y;
 
-            // Render Alliance Banner if tagged
-            if (u.allianceTag) {
-                drawBanners(u.x, u.y, u.allianceTag);
-            }
+            ctx.save();
+            ctx.setLineDash([10, 5]);
+            ctx.lineDashOffset = -dashOffset;
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 3;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#facc15';
+            
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+            
+            // Draw Arrow Head
+            const angle = Math.atan2(endY - startY, endX - startX);
+            ctx.translate(endX, endY);
+            ctx.rotate(angle);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-15, -10);
+            ctx.lineTo(-15, 10);
+            ctx.fill();
+            ctx.restore();
         }
     });
 }
 
-canvas.addEventListener('mousedown', (e) => {
-    if (e.button === 0) {
-        const mx = e.clientX - camera.x;
-        const my = e.clientY - camera.y;
-        showRallyPanel(mx, my);
-        
-        // Trigger high-performance explosion particles on click
-        spawnParticles(mx, my, '#fbbf24', 20, 'EXPLOSION');
+function renderMiniMapViewport() {
+    const miniMap = document.querySelector('.w-24.h-24'); // Mini-map container
+    if (!miniMap) return;
+
+    // Remove existing viewport rect if any
+    const oldRect = miniMap.querySelector('#minimap-viewport');
+    if (oldRect) oldRect.remove();
+
+    const rect = document.createElement('div');
+    rect.id = 'minimap-viewport';
+    rect.style.position = 'absolute';
+    rect.style.border = '1px solid #facc15';
+    rect.style.backgroundColor = 'rgba(250, 204, 21, 0.1)';
+    rect.style.pointerEvents = 'none';
+
+    // Map world coordinates to mini-map relative pixels
+    // Assume world size is 4000x4000 for this mock
+    const worldSize = 4000;
+    const miniMapSize = 96; // 24 * 4
+
+    const viewWidth = (canvas.width / worldSize) * miniMapSize;
+    const viewHeight = (canvas.height / worldSize) * miniMapSize;
+    const viewX = ((-camera.x + worldSize/2) / worldSize) * miniMapSize - viewWidth/2;
+    const viewY = ((-camera.y + worldSize/2) / worldSize) * miniMapSize - viewHeight/2;
+
+    rect.style.width = `${viewWidth}px`;
+    rect.style.height = `${viewHeight}px`;
+    rect.style.left = `${viewX}px`;
+    rect.style.top = `${viewY}px`;
+
+    miniMap.appendChild(rect);
+}
+
+// Mini-map Interaction
+document.addEventListener('DOMContentLoaded', () => {
+    const miniMap = document.querySelector('.w-24.h-24');
+    if (miniMap) {
+        miniMap.style.pointerEvents = 'auto';
+        miniMap.addEventListener('mousedown', (e) => {
+            const rect = miniMap.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            const worldSize = 4000;
+            const miniMapSize = 96;
+
+            const targetX = (clickX / miniMapSize) * worldSize - worldSize/2;
+            const targetY = (clickY / miniMapSize) * worldSize - worldSize/2;
+
+            camera.x = -targetX;
+            camera.y = -targetY;
+        });
     }
 });
 
-render();
+function renderResourceNodes(ctx) {
+    activeResourceNodes.forEach(node => {
+        // Hide node if in fog
+        const gridX = Math.floor(node.coordinates.x / gridSize);
+        const gridY = Math.floor(node.coordinates.y / gridSize);
+        if (!window.exploredTiles.has(`${gridX},${gridY}`)) return;
 
-// Analytics Beacon
-function logEvent(eventType, metadata = {}) {
-    navigator.sendBeacon('/api/analytics/log-event', JSON.stringify({
-        userId: localStorage.getItem('rts_userId'),
-        eventType, metadata, timestamp: new Date()
-    }));
-}
-
-// Auction Logic
-async function fetchAuctions() {
-    const res = await fetch('/api/auction/active');
-    const auctions = await res.json();
-    const list = document.getElementById('auction-list');
-    list.innerHTML = auctions.map(a => `<div class="p-2 bg-slate-800 rounded"><span>${a.itemName}</span><button onclick="placeBid('${a._id}', ${a.currentBid + 10})">BID</button></div>`).join('');
-}
-
-// Support Centre Logic
-const supportPanel = document.getElementById('support-panel');
-const supportOpen = document.getElementById('support-open');
-
-supportOpen.onclick = () => {
-    supportPanel.style.right = '20px';
-};
-
-window.closeSupport = () => {
-    supportPanel.style.right = '-450px';
-};
-
-window.submitSupportTicket = async () => {
-    const category = document.getElementById('support-category').value;
-    const subject = document.getElementById('support-subject').value;
-    const message = document.getElementById('support-message').value;
-
-    if (!subject || !message) {
-        alert("Please provide a subject and message.");
-        return;
-    }
-
-    let pingMs = 0; 
-    const clientMetadata = {
-        fps: 60,
-        pingMs: pingMs,
-        browserInfo: navigator.userAgent,
-        lastJsError: window.lastError || 'NONE'
-    };
-
-    const res = await fetch('/api/support/submit-ticket', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            userId: localStorage.getItem('rts_userId'),
-            category, subject, message, clientMetadata
-        })
+        const sx = node.coordinates.x + camera.x;
+        const sy = node.coordinates.y + camera.y;
+        
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.rect(sx - 20, sy - 20, 40, 40);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.stroke();
+        
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '9px Outfit';
+        ctx.fillText(node.type.replace('_', ' '), sx, sy - 25);
     });
-
-    if (res.ok) {
-        const toast = document.getElementById('support-toast');
-        toast.classList.remove('hidden');
-        setTimeout(() => toast.classList.add('hidden'), 3000);
-        
-        document.getElementById('support-subject').value = '';
-        document.getElementById('support-message').value = '';
-        window.closeSupport();
-    } else {
-        alert("Failed to submit ticket.");
-    }
-};
-
-window.addEventListener('error', (e) => {
-    window.lastError = e.message;
-});
-
-// LiveOps Notification Drawer Logic
-const notificationDrawer = document.getElementById('notification-drawer');
-const notificationOpen = document.getElementById('notification-open');
-
-notificationOpen.onclick = () => {
-    notificationDrawer.style.right = '0px';
-};
-
-window.closeNotifications = () => {
-    notificationDrawer.style.right = '-400px';
-};
-
-async function fetchAnnouncements() {
-    try {
-        const res = await fetch('/api/announcements/active');
-        if (!res.ok) return;
-        const announcements = await res.json();
-        
-        const list = document.getElementById('notification-list');
-        list.innerHTML = announcements.map(a => `
-            <div class="bg-slate-800 p-4 rounded-xl border-l-4 ${a.category === 'PATCH_NOTES' ? 'border-blue-400' : a.category === 'EVENT' ? 'border-yellow-400' : 'border-red-500'}">
-                <div class="flex justify-between items-center mb-2">
-                    <span class="text-xs font-bold text-slate-400">${a.category}</span>
-                    <span class="text-xs text-slate-500">${new Date(a.createdAt).toLocaleDateString()}</span>
-                </div>
-                <h4 class="text-white font-bold mb-2">${a.title}</h4>
-                <div class="text-sm text-slate-300">${a.body}</div>
-            </div>
-        `).join('');
-
-        announcements.forEach(a => {
-            if (a.priority === 1 && !localStorage.getItem(`announcement_seen_${a._id}`)) {
-                alert(`IMPORTANT ANNOUNCEMENT:\n${a.title}\n\n${a.body}`);
-                localStorage.setItem(`announcement_seen_${a._id}`, 'true');
-            }
-        });
-    } catch (err) {
-        console.error('Failed to fetch announcements:', err);
-    }
 }
 
-fetchAnnouncements();
-
-window.socket.on('admin_push_news', (announcement) => {
-    fetchAnnouncements();
-});
-
-// Global function to manually switch language
-window.switchLanguage = (lang) => {
-    localStorage.setItem('rts_language', lang);
-    loadLanguage(lang);
-};
-创新
-
-
-// --- Audio Mixer Bindings ---
-setTimeout(() => {
-    const sliderMaster = document.getElementById('sliderMaster');
-    const sliderMusic = document.getElementById('sliderMusic');
-    const sliderSFX = document.getElementById('sliderSFX');
-    const lblMaster = document.getElementById('lbl-master');
-    const lblMusic = document.getElementById('lbl-music');
-    const lblSFX = document.getElementById('lbl-sfx');
-
-    if (sliderMaster && window.gainNodeMaster) {
-        const savedMaster = localStorage.getItem('rts_vol_master') || '1';
-        sliderMaster.value = savedMaster;
-        lblMaster.innerText = `${Math.round(savedMaster * 100)}%`;
-        
-        sliderMaster.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            window.gainNodeMaster.gain.setValueAtTime(val, window.audioEngine.ctx.currentTime);
-            localStorage.setItem('rts_vol_master', val);
-            lblMaster.innerText = `${Math.round(val * 100)}%`;
-        });
-    }
-
-    if (sliderMusic && window.gainNodeMusic) {
-        const savedMusic = localStorage.getItem('rts_vol_music') || '0.5';
-        sliderMusic.value = savedMusic;
-        lblMusic.innerText = `${Math.round(savedMusic * 100)}%`;
-        
-        sliderMusic.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            window.gainNodeMusic.gain.setValueAtTime(val, window.audioEngine.ctx.currentTime);
-            localStorage.setItem('rts_vol_music', val);
-            lblMusic.innerText = `${Math.round(val * 100)}%`;
-        });
-    }
-
-    if (sliderSFX && window.gainNodeSFX) {
-        const savedSFX = localStorage.getItem('rts_vol_sfx') || '1';
-        sliderSFX.value = savedSFX;
-        lblSFX.innerText = `${Math.round(savedSFX * 100)}%`;
-        
-        sliderSFX.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            window.gainNodeSFX.gain.setValueAtTime(val, window.audioEngine.ctx.currentTime);
-            localStorage.setItem('rts_vol_sfx', val);
-            lblSFX.innerText = `${Math.round(val * 100)}%`;
-        });
-    }
-}, 500); // Wait for DOM and AudioEngine to fully initialize
-
-
-// --- Automated Canvas Screenshot Generator ---
-
-function generateGameSnapshot() {
-    // 1. Snapshot Compression Utility
-    // Draw Watermark & QR Code substitute text before capture
+function renderPlacementGhost(ctx) {
+    const gx = Math.floor((window.ghostPos.x + camera.x) / GRID_SIZE) * GRID_SIZE;
+    const gy = Math.floor((window.ghostPos.y + camera.y) / GRID_SIZE) * GRID_SIZE;
+    
     ctx.save();
-    
-    // Add semi-transparent dark overlay for text readability
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.fillRect(10, canvas.height - 80, 400, 70);
-    
-    // Draw Dominion Apex Watermark
-    ctx.fillStyle = '#00f2ff';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('Dominion Apex: Tactical World', 20, canvas.height - 50);
-    
-    // Draw Referral / Share URL 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '14px monospace';
-    ctx.fillText('PLAY NOW: play.dominion-apex.com', 20, canvas.height - 25);
-    
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(gx, gy, GRID_SIZE, GRID_SIZE);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx, gy, GRID_SIZE, GRID_SIZE);
     ctx.restore();
-
-    // 2. Capture compressed buffer
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-    return dataUrl;
 }
 
-window.shareBaseLayout = async () => {
-    try {
-        const imageData = generateGameSnapshot();
-        
-        // 3. Native Mobile Sharing Hooks
-        if (navigator.share && navigator.canShare) {
-            // Convert Base64 to Blob
-            const fetchRes = await fetch(imageData);
-            const blob = await fetchRes.blob();
-            const file = new File([blob], 'dominion_apex_layout.jpg', { type: 'image/jpeg' });
-            
-            if (navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    title: 'Dominion Apex',
-                    text: 'Check out my unstoppable fortress in Dominion Apex!',
-                    files: [file]
-                });
-                console.log('Shared successfully natively!');
-                return; // Exit if native share works
-            }
-        }
-        
-        // 4. Server-Side Static Wrapper Fallback
-        alert('Uploading snapshot for sharing...');
-        const res = await fetch('/api/share/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ imageData })
-        });
-        
-        if (res.ok) {
-            const data = await res.json();
-            // Prompt user with link or open directly
-            prompt('Snapshot uploaded! Copy your unique share link:', data.shareUrl);
-        } else {
-            alert('Failed to upload snapshot.');
-        }
-
-    } catch (err) {
-        console.error('Sharing failed:', err);
-    }
-};
-
-
-// --- Referral Dashboard Logic ---
-window.copyReferralCode = () => {
-    const code = document.getElementById('ref-code-display').innerText;
-    navigator.clipboard.writeText(code);
-    alert('Referral Code Copied!');
-};
-
-window.fetchReferralData = async () => {
-    const userId = localStorage.getItem('rts_userId');
-    if (!userId) return;
-
-    try {
-        const res = await fetch(`/api/referrals/status/${userId}`);
-        if (!res.ok) throw new Error('Failed to fetch referral data');
-        
-        const data = await res.json();
-        
-        // Update Code Display
-        document.getElementById('ref-code-display').innerText = data.referralCode;
-
-        // Update Invites List
-        const listEl = document.getElementById('referral-list');
-        if (data.recruits.length === 0) {
-            listEl.innerHTML = '<div style="color:#64748b; font-size:12px; text-align:center;">No friends invited yet.</div>';
-        } else {
-            listEl.innerHTML = data.recruits.map(r => {
-                const ms5 = r.referralMilestonesClaimed.includes(5) ? '✅' : '⏳';
-                const ms10 = r.referralMilestonesClaimed.includes(10) ? '✅' : '⏳';
-                return `
-                <div style="background:#0f172a; padding:10px; border-radius:6px; font-size:12px;">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
-                        <span style="color:white; font-weight:bold;">${r.username}</span>
-                        <span style="color:#00f2ff;">ELO: ${r.eloRating}</span>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; color:#cbd5e1;">
-                        <span>TH5: ${ms5}</span>
-                        <span>Matches: ${ms10}</span>
-                    </div>
-                </div>
-                `;
-            }).join('');
-        }
-
-    } catch (err) {
-        console.error('Referral Fetch Error:', err);
-    }
-};
-
-// Check milestones occasionally or on load
-setTimeout(async () => {
-    const userId = localStorage.getItem('rts_userId');
-    if (userId) {
-        try {
-            const res = await fetch('/api/referrals/check-milestones', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId })
-            });
-            if (res.ok) {
-                const data = await res.json();
-                if (data.rewards && data.rewards.length > 0) {
-                    alert('REFERRAL MILESTONE CLEARED! Check your City and inventory for rewards!');
-                }
-            }
-        } catch(e) {}
-    }
-}, 5000);
-
-
-// --- LiveOps Event Marquee Logic ---
-let activeLiveEvent = null;
-let liveEventInterval = null;
-
-window.socket.on('event_state_shift', (event) => {
-    activeLiveEvent = event;
-    const banner = document.getElementById('ActiveEventBanner');
-    const textEl = document.getElementById('event-marquee-text');
-
-    if (liveEventInterval) clearInterval(liveEventInterval);
-
-    if (event.status === 'ACTIVE') {
-        banner.style.display = 'block';
-        
-        let desc = 'EVENT ACTIVE';
-        if (event.modifierType === 'DOUBLE_RESOURCE') desc = `${event.multiplier}x ${event.targetTargets.join('/')} Harvesting`;
-        else if (event.modifierType === 'ELO_BOOST') desc = `${event.multiplier}x ELO Gain`;
-        else if (event.modifierType === 'REDUCE_TIMER') desc = `Construction Timers Reduced`;
-
-        liveEventInterval = setInterval(() => {
-            const now = new Date().getTime();
-            const end = new Date(event.endTime).getTime();
-            const diff = end - now;
-
-            if (diff <= 0) {
-                banner.style.display = 'none';
-                clearInterval(liveEventInterval);
-                return;
-            }
-
-            const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-            const s = Math.floor((diff % (1000 * 60)) / 1000);
-
-            textEl.innerText = `⚡ ${desc} ending in ${h}h:${m}m:${s}s`;
-        }, 1000);
-    } else {
-        banner.style.display = 'none';
-    }
-});
-
-
-// --- Alliance Vault Logic ---
-window.fetchVault = async () => {
-    // For demo purposes, we assume alliance tag is "APEX"
-    // In production, this would be fetched from user state
-    const allianceTag = 'APEX'; 
-    try {
-        const res = await fetch(`/api/vault/status/${allianceTag}`);
-        if (!res.ok) throw new Error('Vault fetch failed');
-        
-        const data = await res.json();
-        
-        document.getElementById('vault-timber').innerText = data.storedResources.timber || 0;
-        document.getElementById('vault-gold').innerText = data.storedResources.gold || 0;
-        document.getElementById('vault-food').innerText = data.storedResources.food || 0;
-
-        const ledger = document.getElementById('vault-ledger');
-        if (!data.transactionHistory || data.transactionHistory.length === 0) {
-            ledger.innerHTML = '<div style="color:#64748b; text-align:center;">No recent transactions.</div>';
-        } else {
-            // Reverse to show newest first
-            const history = [...data.transactionHistory].reverse();
-            ledger.innerHTML = history.map(t => {
-                const color = t.action === 'DEPOSIT' ? '#22c55e' : '#ef4444';
-                let amountStr = [];
-                if(t.amount.timber) amountStr.push(`${t.amount.timber}T`);
-                if(t.amount.gold) amountStr.push(`${t.amount.gold}G`);
-                if(t.amount.food) amountStr.push(`${t.amount.food}F`);
-                return `
-                <div style="background:#0f172a; padding:8px; border-left:3px solid ${color}; display:flex; justify-content:space-between; color:#cbd5e1;">
-                    <span><b>${t.username}</b> ${t.action}</span>
-                    <span style="color:white; font-weight:bold;">${amountStr.join(', ')}</span>
-                </div>
-                `;
-            }).join('');
-        }
-    } catch (err) {
-        console.error('Vault Fetch Error:', err);
-    }
-};
-
-window.depositVault = async () => {
-    const userId = localStorage.getItem('rts_userId');
-    if (!userId) return;
+// 5. INTERACTION & HUD LOGIC
+canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
     
-    try {
-        const res = await fetch('/api/vault/deposit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId, allianceTag: 'APEX', amount: { gold: 100 } })
-        });
-        
-        if (!res.ok) {
-            const err = await res.json();
-            alert(`Deposit Failed: ${err.msg}`);
-            return;
-        }
-        
-        const data = await res.json();
-        // Update local HUD
-        document.getElementById('gold-val').innerText = data.newCityResources.gold;
-        window.fetchVault();
-    } catch (err) {
-        console.error('Deposit Error:', err);
-    }
-};
+    window.hideContextMenu();
 
-window.withdrawVault = async () => {
-    const userId = localStorage.getItem('rts_userId');
-    if (!userId) return;
+    // Check for target selection
+    let clickedTarget = null;
     
-    try {
-        const res = await fetch('/api/vault/withdraw', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId, allianceTag: 'APEX', amount: { gold: 100 } })
-        });
-        
-        if (!res.ok) {
-            const err = await res.json();
-            alert(`Withdrawal Failed: ${err.msg}`);
-            return;
-        }
-        
-        const data = await res.json();
-        // Update local HUD
-        document.getElementById('gold-val').innerText = data.newCityResources.gold;
-        window.fetchVault();
-    } catch (err) {
-        console.error('Withdraw Error:', err);
-    }
-};
-
-// --- Kingdom Chronicle Fetch Engine ---
-window.fetchChronicle = async () => {
-    const search = document.getElementById('chronicle-search').value;
-    const type = document.getElementById('chronicle-filter').value;
-    const list = document.getElementById('chronicle-list');
-
-    try {
-        const query = new URLSearchParams();
-        if (search) query.append('allianceTag', search);
-        if (type) query.append('type', type);
-
-        const res = await fetch(`/api/chronicle/feed?${query.toString()}`);
-        if (!res.ok) throw new Error('Chronicle unreachable');
-        const logs = await res.json();
-
-        const iconMap = {
-            'BASE_RAID': '⚔️',
-            'STRUCTURE_DESTROYED': '💥',
-            'LARGE_TRADE': '💰'
-        };
-
-        list.innerHTML = logs.map(log => `
-            <div class="chronicle-entry">
-                <div class="chronicle-icon">${iconMap[log.type] || '📜'}</div>
-                <div class="flex-grow">
-                    <div class="text-xs text-slate-500 flex justify-between">
-                        <span>${log.type.replace('_', ' ')}</span>
-                        <span>${new Date(log.timestamp).toLocaleString()}</span>
-                    </div>
-                    <div class="text-white text-sm mt-1">${log.summaryText}</div>
-                    ${log.coordinates ? \`<div class="text-[10px] text-indigo-400 mt-1 font-mono">LOCATION: \${log.coordinates.x}, \${log.coordinates.y}</div>\` : ''}
-                </div>
-            </div>
-        `).join('');
-
-        if (logs.length === 0) {
-            list.innerHTML = '<div class="text-slate-500 text-center py-10">No records found in the archive.</div>';
-        }
-    } catch (err) {
-        console.error('Chronicle Fetch Error:', err);
-    }
-};
-
-// --- Chat System Logic ---
-const chatInput = document.getElementById('chat-input');
-const chatMessages = document.getElementById('chat-messages');
-
-if (chatInput) {
-    chatInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-            const msg = chatInput.value.trim();
-            if (msg) {
-                const isGlobal = document.getElementById('chat-toggle').innerText === 'GLOBAL';
-                const channel = isGlobal ? 'send_global_msg' : 'send_alliance_msg';
-                window.socket.emit(channel, msg);
-                chatInput.value = '';
-            }
+    overworldCities.forEach(city => {
+        if (Math.hypot(x - (city.x + camera.x), y - (city.y + camera.y)) < 40) {
+            clickedTarget = { type: 'CITY', data: city };
         }
     });
-}
 
-window.socket.on('receive_global_msg', (data) => renderMsg(data, 'global'));
-window.socket.on('receive_alliance_msg', (data) => renderMsg(data, 'alliance'));
-window.socket.on('system_msg', (data) => {
-    const div = document.createElement('div');
-    div.className = 'text-red-400 text-xs italic py-1 border-l-2 border-red-500 pl-2 bg-red-500/5';
-    div.innerText = `[SYSTEM] \${data.text}`;
-    chatMessages.appendChild(div);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-});
-
-function renderMsg(data, type) {
-    const div = document.createElement('div');
-    div.className = \`py-1 \${type === 'global' ? 'text-cyan-100' : 'text-emerald-100'}\`;
-    div.innerHTML = \`
-        <span class="font-bold cursor-pointer hover:underline \${type === 'global' ? 'text-cyan-400' : 'text-emerald-400'}" 
-              onclick="reportPlayer('\${data.userId}', '\${data.text.replace(/'/g, "\\\\'")}')">
-            \${data.username}:
-        </span> 
-        <span class="break-words">\${data.text}</span>
-    \`;
-    chatMessages.appendChild(div);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-}
-
-window.reportPlayer = async (offenderId, snippet) => {
-    if (!confirm(\`Report this message for toxicity?\\n"\${snippet}"\`)) return;
-    
-    try {
-        const res = await fetch('/api/reports/submit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                reporterId: localStorage.getItem('rts_userId'),
-                offenderId,
-                chatSnippet: snippet
-            })
-        });
-        if (res.ok) alert('Report submitted successfully. Our moderators will review the incident.');
-    } catch(err) {
-        console.error('Reporting error:', err);
-    }
-};
-
-const chatToggle = document.getElementById('chat-toggle');
-if (chatToggle) {
-    chatToggle.onclick = (e) => {
-        const btn = e.target;
-        btn.innerText = btn.innerText === 'GLOBAL' ? 'ALLIANCE' : 'GLOBAL';
-        btn.style.color = btn.innerText === 'GLOBAL' ? '#00f2ff' : '#44ff44';
-    };
-}
-
-// --- Native Mobile Deployment Pipeline (Capacitor) ---
-async function initMobileHardware() {
-    if (typeof window.Capacitor !== 'undefined') {
-        const { StatusBar, App, Device } = window.Capacitor.Plugins;
-
-        // 3. Immersive Full-Screen Rendering
-        try {
-            await StatusBar.hide();
-        } catch(e) { console.warn('StatusBar not available'); }
-
-        // Map Device Info / Push Tokens
-        try {
-            const info = await Device.getInfo();
-            console.log('[Mobile] Hardware Initialized:', info.platform);
-            
-            const mockToken = 'CAP_PUSH_' + Math.random().toString(36).slice(2);
-            await fetch('/api/city/update-push-token', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: localStorage.getItem('rts_userId'), token: mockToken })
-            });
-        } catch(e) {}
-
-        // 4. ANDROID HARDWARE BACK-BUTTON HANDLER
-        App.addListener('backButton', ({ canGoBack }) => {
-            if (viewMode === 'BATTLE') {
-                if (confirm('Are you sure you want to retreat? Abandoning the field will result in ELO loss.')) {
-                    viewMode = 'WORLD';
-                }
-            } else {
-                const openPanels = [
-                    document.getElementById('quest-panel'),
-                    document.getElementById('mailbox-panel'),
-                    document.getElementById('research-panel'),
-                    document.getElementById('notification-drawer'),
-                    document.getElementById('support-panel'),
-                    document.getElementById('referral-panel'),
-                    document.getElementById('alliance-bank-panel'),
-                    document.getElementById('chronicle-panel')
-                ];
-
-                let panelClosed = false;
-                openPanels.forEach(p => {
-                    if (p && (p.classList.contains('open') || p.style.right === '0px' || p.style.left === '20px')) {
-                        p.classList.remove('open');
-                        p.style.right = '-450px';
-                        p.style.left = '-450px';
-                        panelClosed = true;
-                    }
-                });
-
-                if (!panelClosed) {
-                    App.exitApp();
-                }
+    if (!clickedTarget) {
+        activeResourceNodes.forEach(node => {
+            if (Math.hypot(x - (node.coordinates.x + camera.x), y - (node.coordinates.y + camera.y)) < 30) {
+                clickedTarget = { type: 'RESOURCE', data: node };
             }
         });
     }
-}
 
-initMobileHardware();
+    if (clickedTarget) {
+        showContextMenuForTarget(e.clientX, e.clientY, clickedTarget);
+    } else {
+        // Check for unexplored ground
+        const worldX = x - camera.x;
+        const worldY = y - camera.y;
+        const gridX = Math.floor(worldX / gridSize);
+        const gridY = Math.floor(worldY / gridSize);
 
-// --- Mobile Commerce & IAP Engine ---
-const PRODUCT_GOLD_100 = 'com.strategygame.hybrid.gold_pack_100';
-
-async function initIAP() {
-    if (typeof window.Capacitor === 'undefined') return;
-    
-    // We'll use the Capgo plugin we installed
-    const { NativePurchases } = window.Capacitor.Plugins;
-    if (!NativePurchases) return;
-
-    try {
-        console.log('[IAP] Initializing Native Billing Stack...');
-        // Official product IDs registration
-        // Note: In real production, you'd fetch these from your store console
-    } catch(err) {
-        console.error('[IAP] Initialization Failed:', err);
+        if (!window.exploredTiles.has(`${gridX},${gridY}`)) {
+            showContextMenuForTarget(e.clientX, e.clientY, { 
+                type: 'FOG', 
+                data: { x: worldX, y: worldY, gridX, gridY } 
+            });
+        }
     }
+});
+
+function showContextMenuForTarget(x, y, target) {
+    const menu = document.getElementById('contextual-menu');
+    const header = document.getElementById('context-header');
+    const actionsContainer = document.getElementById('context-actions');
+    
+    let title = '';
+    let actions = [];
+
+    if (target.type === 'CITY') {
+        title = target.data.userId;
+        actions = [
+            { icon: '👁️', label: 'Inspect Profile', cb: () => console.log('Inspect', target.data.userId) },
+            { icon: '⚔️', label: 'Rally Attack', cb: () => {
+                const actionId = window.addHUDAction(`MARCHING TO ${target.data.userId}`, 120);
+                // Set target for arrow rendering
+                const action = window.activeActions.find(a => a.id === actionId);
+                if (action) action.targetPos = { x: target.data.x, y: target.data.y };
+            }},
+            { icon: '✉️', label: 'Send Message', cb: () => console.log('Message', target.data.userId) }
+        ];
+    } else if (target.type === 'RESOURCE') {
+        title = target.data.type.replace('_', ' ');
+        actions = [
+            { icon: '⛏️', label: 'Gather Resources', cb: () => window.addHUDAction(`GATHERING ${target.data.type}`, 45) }
+        ];
+    } else if (target.type === 'FOG') {
+        title = 'Uncharted Region';
+        actions = [
+            { icon: '🛰️', label: 'Launch Scout', cb: () => {
+                window.scoutLocation(target.data.x, target.data.y);
+                window.hideContextMenu();
+            }},
+            { icon: '👑', label: 'Claim Territory', cb: () => console.log('Claiming...') }
+        ];
+    }
+
+    header.innerText = title;
+    actionsContainer.innerHTML = '';
+    actions.forEach(a => {
+        const btn = document.createElement('button');
+        btn.className = 'action-btn';
+        btn.innerHTML = `<span>${a.icon}</span> ${a.label}`;
+        btn.onclick = () => { a.cb(); window.hideContextMenu(); };
+        actionsContainer.appendChild(btn);
+    });
+
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+    menu.classList.remove('hidden');
 }
 
-window.purchaseGoldPack = async (productId = PRODUCT_GOLD_100) => {
-    if (typeof window.Capacitor === 'undefined') {
-        alert('IAP is only available on Native Mobile builds.');
+window.hideContextMenu = () => {
+    document.getElementById('contextual-menu').classList.add('hidden');
+};
+
+// HUD FUNCTIONS
+window.startPlacement = (type) => {
+    window.isPlacementMode = true;
+    window.placementType = type;
+    document.getElementById('build-panel').classList.remove('open');
+    document.getElementById('placement-controls').classList.remove('hidden');
+};
+
+window.cancelPlacement = () => {
+    window.isPlacementMode = false;
+    window.placementType = null;
+    document.getElementById('placement-controls').classList.add('hidden');
+};
+
+window.confirmPlacement = () => {
+    if (!window.isPlacementMode) return;
+    window.addHUDAction(`CONSTRUCTING ${window.placementType}`, 30);
+    
+    // Phase 3: Screen shake on placement
+    if (window.triggerScreenShake) window.triggerScreenShake(8);
+    
+    window.cancelPlacement();
+};
+
+window.toggleMainCommandDrawer = () => {
+    const bar = document.getElementById('main-action-bar');
+    if (bar) bar.classList.toggle('hidden-bar');
+};
+
+window.startRecruitment = (type, duration) => {
+    const costMap = { 'INFANTRY': 500, 'CAVALRY': 1200, 'ARCHERS': 800 };
+    const cost = costMap[type];
+
+    if (window.DominionState.resources.gold < cost) {
+        window.triggerSystemTicker("INSUFFICIENT GOLD FOR RECRUITMENT!");
         return;
     }
 
-    const { NativePurchases } = window.Capacitor.Plugins;
-    const overlay = document.getElementById('iap-processing-overlay');
-
-    try {
-        overlay.style.display = 'flex';
-        console.log(`[IAP] Invoking Native Modal for ${productId}...`);
-
-        // 2. PAYMENT OVERLAY INVOKER
-        const purchase = await NativePurchases.purchase({
-            productIdentifier: productId,
-            // quantity: 1, // Optional depending on plugin version
-        });
-
-        console.log('[IAP] Native Transaction APPROVED. Receipt captured.');
-
-        // 3. TRANSACTION RECEIPT TRANSFER
-        const verificationRes = await fetch('/api/iap/verify-receipt', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                userId: localStorage.getItem('rts_userId'),
-                productId: productId,
-                receiptToken: purchase.transactionReceipt || 'MOCK_DEVICE_RECEIPT',
-                platform: window.Capacitor.getPlatform()
-            })
-        });
-
-        const data = await verificationRes.json();
-        if (data.success) {
-            alert(`Purchase Successful! Granted ${data.reward} Gold.`);
-            // Update UI gold
-            const goldVal = document.getElementById('gold-val');
-            if (goldVal) {
-                const current = parseInt(goldVal.innerText);
-                goldVal.innerText = current + data.reward;
-            }
-        } else {
-            throw new Error(data.msg || 'Verification failed');
-        }
-
-    } catch (err) {
-        console.error('[IAP] Purchase Error:', err);
-        alert(`Transaction Failed: ${err.message}`);
-    } finally {
-        overlay.style.display = 'none';
-    }
-};
-
-initIAP();
-
-// --- Mobile Battery Saver & Performance Optimizer ---
-window.lowPowerMode = false;
-
-async function initBatterySaver() {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { Device } = window.Capacitor.Plugins;
-    const batteryEl = document.getElementById('battery-status');
-
-    setInterval(async () => {
-        try {
-            const info = await Device.getBatteryInfo();
-            const level = info.batteryLevel;
-            const isPlugged = info.isCharging;
-
-            if (batteryEl) {
-                batteryEl.style.display = 'block';
-                batteryEl.title = `Battery: \${Math.round(level * 100)}% \${isPlugged ? '(Charging)' : ''}`;
-            }
-
-            // 2. ADAPTIVE RENDERING TRIGGER
-            if (level < 0.20 && !isPlugged) {
-                if (!window.lowPowerMode) {
-                    window.lowPowerMode = true;
-                    targetFPS = 30; // Shift to 30 FPS
-                    fpsInterval = 1000 / targetFPS;
-                    
-                    if (batteryEl) batteryEl.innerText = '🪫';
-                    
-                    // Toast Alert
-                    const toast = document.createElement('div');
-                    toast.className = 'fixed top-20 left-1/2 -translate-x-1/2 bg-amber-500 text-black px-6 py-2 rounded-full font-bold z-[10000] shadow-xl animate-bounce';
-                    toast.innerText = 'Battery Low - Entering Performance Saving Mode';
-                    document.body.appendChild(toast);
-                    setTimeout(() => toast.remove(), 5000);
-                }
-            } else {
-                if (window.lowPowerMode) {
-                    window.lowPowerMode = false;
-                    targetFPS = 60; // Restore to 60 FPS
-                    fpsInterval = 1000 / targetFPS;
-                    if (batteryEl) batteryEl.innerText = '🔋';
-                }
-            }
-        } catch(err) {
-            console.warn('[Battery] Plugin query failed');
-        }
-    }, 15000); // Every 15 seconds
-}
-
-initBatterySaver();
-
-// --- Mobile Tactile Haptic Engine ---
-window.hapticsEnabled = true;
-
-async function triggerUiTap() {
-    if (typeof window.Capacitor === 'undefined' || !window.hapticsEnabled || window.lowPowerMode) return;
-    const { Haptics } = window.Capacitor.Plugins;
-    const { ImpactStyle } = window.Capacitor.Plugins.Haptics; // May need to check if nested
-    try {
-        await Haptics.impact({ style: 'LIGHT' });
-    } catch(e) {}
-}
-
-async function triggerUnitComplete() {
-    if (typeof window.Capacitor === 'undefined' || !window.hapticsEnabled || window.lowPowerMode) return;
-    const { Haptics } = window.Capacitor.Plugins;
-    try {
-        await Haptics.notification({ type: 'SUCCESS' });
-    } catch(e) {}
-}
-
-async function triggerStructuralExplosion() {
-    if (typeof window.Capacitor === 'undefined' || !window.hapticsEnabled || window.lowPowerMode) return;
-    const { Haptics } = window.Capacitor.Plugins;
-    try {
-        await Haptics.vibrate({ duration: 300 });
-    } catch(e) {}
-}
-
-// Global listener for unit training completion
-if (window.socket) {
-    window.socket.on('unit_trained', (data) => {
-        console.log('[Military] Unit training complete:', data.type);
-        triggerUnitComplete();
-    });
-}
-
-// --- Native Local Notification Scheduler ---
-async function requestNotificationPermissions() {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { LocalNotifications } = window.Capacitor.Plugins;
-    try {
-        const perm = await LocalNotifications.requestPermissions();
-        if (perm.display !== 'granted') {
-            console.warn('[Retention] Notifications not granted');
-        }
-    } catch(e) {}
-}
-
-window.scheduleLocalTimerAlert = async (timerId, title, body, delaySeconds) => {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { LocalNotifications } = window.Capacitor.Plugins;
-    try {
-        // 2. TIMED ALERT ALGORITHM
-        await LocalNotifications.schedule({
-            notifications: [
-                {
-                    title,
-                    body,
-                    id: parseInt(timerId) || Math.floor(Math.random() * 100000),
-                    schedule: { at: new Date(Date.now() + delaySeconds * 1000) },
-                    sound: 'beep.wav',
-                    smallIcon: 'ic_stat_construction',
-                    actionTypeId: 'BUILDING_COMPLETE'
-                }
-            ]
-        });
-        console.log(`[Retention] Notification queued for \${delaySeconds}s from now.`);
-    } catch(err) {
-        console.error('[Retention] Scheduling Error:', err);
-    }
-};
-
-window.cancelScheduledAlert = async (timerId) => {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { LocalNotifications } = window.Capacitor.Plugins;
-    try {
-        // 4. QUEUE CLEARANCE LIFECYCLE
-        await LocalNotifications.cancel({
-            notifications: [{ id: parseInt(timerId) }]
-        });
-        console.log(`[Retention] Alert ID \${timerId} purged from OS queue.`);
-    } catch(err) {
-        console.warn('[Retention] Cancel failed (likely already fired):', err);
-    }
-};
-
-// Re-initialize hardware with permissions
-if (typeof initMobileHardware !== 'undefined') {
-    const originalInit = initMobileHardware;
-    initMobileHardware = async function() {
-        await originalInit();
-        await requestNotificationPermissions();
-    };
-    initMobileHardware();
-}
-
-// --- Mobile Network Disconnect Recovery Manager ---
-async function initNetworkManager() {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { Network } = window.Capacitor.Plugins;
-    const overlay = document.getElementById('ConnectionOverlay');
-
-    // 2. FRONTEND HARDWARE DETECTOR
-    Network.addListener('networkStatusChange', status => {
-        console.log('[Netcode] Status Change:', status.connected ? 'CONNECTED' : 'DISCONNECTED');
-        if (!status.connected) {
-            renderingPaused = true;
-            if (overlay) overlay.style.display = 'flex';
-        } else {
-            // Wait for socket to reconnect naturally
-        }
-    });
-
-    // 4. STATE CAUGHT-UP SHIFT
-    if (window.socket) {
-        window.socket.on('disconnect', (reason) => {
-            console.warn('[Netcode] Socket Disconnected:', reason);
-            renderingPaused = true;
-            if (overlay) overlay.style.display = 'flex';
-        });
-
-        window.socket.on('connect', () => {
-            console.log('[Netcode] Socket Re-established. Resuming battle loop.');
-            renderingPaused = false;
-            if (overlay) overlay.style.display = 'none';
-            
-            // Check if we recovered state from server buffer
-            if (window.socket.recovered) {
-                console.log('[Netcode] State RECOVERED. Fast-forwarding local buffer.');
-            }
-        });
-    }
-}
-
-initNetworkManager();
-
-// --- Safe Area Display Padding Engine ---
-async function initSafeArea() {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { SafeArea } = window.Capacitor.Plugins;
-    if (!SafeArea) return;
-
-    try {
-        // 1. SAFE AREA HARDWARE DETECTION
-        const { insets } = await SafeArea.getSafeAreaInsets();
-        applyNativeSafeMargins(insets);
-        
-        // 4. HOT-SWAP ORIENTATION INTERCEPTOR
-        window.addEventListener("orientationchange", async () => {
-            setTimeout(async () => {
-                const { insets: newInsets } = await SafeArea.getSafeAreaInsets();
-                applyNativeSafeMargins(newInsets);
-            }, 300);
-        });
-
-        window.addEventListener("resize", async () => {
-            const { insets: newInsets } = await SafeArea.getSafeAreaInsets();
-            applyNativeSafeMargins(newInsets);
-        });
-    } catch(err) {
-        console.warn('[Safe Area] Plugin initialization failed:', err);
-    }
-}
-
-function applyNativeSafeMargins(insets) {
-    console.log('[Safe Area] Applying Insets:', insets);
+    // 1. Emit to backend
+    socket.emit('alliance_recruitment_start', { type, cost });
     
-    // 2. DYNAMIC CSS STYLESHEET OVERRIDE
-    const hud = document.getElementById('hud-overlay');
-    const chat = document.getElementById('chat-container');
-    const bottom = document.querySelector('.bottom-panel');
+    console.log(`[Alliance] Recruitment mission requested: ${type}`);
+};
 
-    if (hud) {
-        hud.style.paddingTop = `\${insets.top}px`;
-        hud.style.paddingBottom = `\${insets.bottom}px`;
-        hud.style.paddingLeft = `\${insets.left}px`;
-        hud.style.paddingRight = `\${insets.right}px`;
+// 1.4 ALLIANCE BACKEND LISTENERS
+socket.on('recruitment_started_success', (data) => {
+    // 2. Local Update on Success
+    window.DominionState.resources.gold = data.newGold;
+    window.updateResourceHUD('GOLD', data.newGold);
+    
+    // Add HUD Action (Visual feedback)
+    window.addHUDAction(`RECRUITING ${data.type}`, 30);
+    window.triggerSystemTicker(`[Alliance] Recruitment mission started: ${data.type}`);
+    window.saveGameState();
+    
+    // Close panel
+    window.toggleAlliancePanel();
+});
+
+socket.on('alliance_notification', (data) => {
+    window.triggerSystemTicker(data.message);
+    if (window.currentAllianceTab === 'war') {
+        window.switchAllianceTab('war');
     }
+});
 
-    if (chat) {
-        // Offset chat from the notch if on the left
-        chat.style.left = `\${insets.left + 15}px`;
+socket.on('vault_updated', (data) => {
+    if (window.currentAllianceTab === 'vault') {
+        window.renderAllianceVault(data.storedResources);
     }
+    window.triggerSystemTicker(`[Vault] ${data.lastTransaction.username} deposited ${data.lastTransaction.amount} ${data.lastTransaction.resource}`);
+});
 
-    if (bottom) {
-        // Protect bottom buttons from home indicator
-        bottom.style.paddingBottom = `\${insets.bottom + 10}px`;
-    }
+socket.on('error_notification', (data) => {
+    window.triggerSystemTicker(`[Error] ${data.message}`);
+});
 
-    // 3. CANVAS VIEWPORT GATING
-    const canvas = document.getElementById('gameCanvas');
-    if (canvas) {
-        // In a real mobile app, we might want the canvas to stay full screen 
-        // but offset our drawing logic. Here we adjust dimensions for clear sight.
-        canvas.style.marginTop = `\${insets.top}px`;
-        canvas.style.marginLeft = `\${insets.left}px`;
-        
-        // We set the drawing buffer to the safe area size
-        canvas.width = window.innerWidth - (insets.left + insets.right);
-        canvas.height = window.innerHeight - (insets.top + insets.bottom);
-    }
-}
-
-initSafeArea();
-
-// --- Intelligent App Store Review Prompt Pipeline ---
-window.reviewPromptTriggered = localStorage.getItem('rts_review_prompted') === 'true';
-
-async function evaluateReviewEligibility(milestoneType, metadata = {}) {
-    if (window.reviewPromptTriggered) return;
-
-    let isEligible = false;
-
-    // 2. MILESTONE EVALUATION CORE
-    if (milestoneType === 'ARENA_VICTORY') {
-        // High army health victory (Psychological high)
-        if (metadata.armyHealthRatio > 0.5) {
-            console.log('[Retention] High-Health Victory detected. Milestone eligible.');
-            isEligible = true;
-        }
-    } else if (milestoneType === 'TOWNHALL_UPGRADE') {
-        // Progression milestones
-        if (metadata.level === 5 || metadata.level === 10) {
-            console.log(`[Retention] Town Hall Level \${metadata.level} reached. Milestone eligible.`);
-            isEligible = true;
-        }
-    }
-
-    if (isEligible) {
-        triggerReviewPrompt();
-    }
-}
-
-async function triggerReviewPrompt() {
-    if (typeof window.Capacitor === 'undefined') return;
-    const { InAppReview } = window.Capacitor.Plugins;
-    if (!InAppReview) return;
-
-    // 3. DEVICE RATE INVOKER: 3-second delay for psychological impact
-    setTimeout(async () => {
-        try {
-            console.log('[Retention] Invoking Native Store Review Overlay...');
-            await InAppReview.requestReview();
-            
-            // 4. RATING RATIO PERSISTENCE
-            window.reviewPromptTriggered = true;
-            localStorage.setItem('rts_review_prompted', 'true');
-            
-            await fetch('/api/user/rate-logged', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: localStorage.getItem('rts_userId') })
-            });
-        } catch(err) {
-            console.warn('[Retention] Review prompt failed or dismissed:', err);
-        }
-    }, 3000);
-}
-
-// Hook into town hall upgrades
-const originalUpdateCity = window.updateCityUI;
-window.updateCityUI = function(data) {
-    if (typeof originalUpdateCity === 'function') originalUpdateCity(data);
-    if (data.buildings && data.buildings.townHall) {
-        evaluateReviewEligibility('TOWNHALL_UPGRADE', { level: data.buildings.townHall.level });
+window.sendHUDChat = (msg) => {
+    // Inject into ticker loop
+    const ticker = document.getElementById('system-ticker');
+    if (ticker) {
+        ticker.innerText = `[Alliance] You: ${msg}`;
+        // In a real socket implementation, this would emit to others
     }
 };
+
+window.showMaintenance = (feature) => {
+    alert(`[DOMINION APEX] ${feature} interface is initializing...`);
+};
+
+// SYSTEM TICKER & ALIVE LOGIC
+function startSystemTicker() {
+    const messages = [
+        "[System] XLorelieX has executed a double reward mission.",
+        "[Alliance] Iron_Fist: Need backup at S:210, X:244, Y:552!",
+        "[World] Lord_Vortex has upgraded Capital to Level 31.",
+        "[Event] Imperial Tournament starts in 02:45:12."
+    ];
+    let idx = 0;
+    setInterval(() => {
+        const ticker = document.getElementById('system-ticker');
+        if (ticker) {
+            ticker.innerText = messages[idx];
+            idx = (idx + 1) % messages.length;
+        }
+    }, 15000);
+}
+
+window.addHUDAction = (name, duration) => {
+    const container = document.getElementById('action-drawer');
+    const id = Date.now();
+    const actionObj = { id, name, remaining: duration, total: duration, el: null, targetPos: null };
+
+    const item = document.createElement('div');
+    item.className = 'action-item';
+    item.id = `action-${id}`;
+    item.innerHTML = `
+        <div class="task-name">${name}</div>
+        <div class="timer" id="timer-${id}">${window.formatHUDTime(duration)}</div>
+        <div class="progress-bg"><div class="progress-bar" id="bar-${id}" style="width: 100%"></div></div>
+    `;
+    container.appendChild(item);
+    actionObj.el = item;
+    window.activeActions.push(actionObj);
+    return id; // Return ID for target assignment
+};
+
+window.updateHUDActions = () => {
+    for (let i = window.activeActions.length - 1; i >= 0; i--) {
+        const action = window.activeActions[i];
+        action.remaining -= 1/60;
+        if (action.remaining <= 0) {
+            action.el.remove();
+            window.activeActions.splice(i, 1);
+            continue;
+        }
+        const timerEl = document.getElementById(`timer-${action.id}`);
+        const barEl = document.getElementById(`bar-${action.id}`);
+        if (timerEl) timerEl.innerText = window.formatHUDTime(action.remaining);
+        if (barEl) barEl.style.width = `${(action.remaining / action.total) * 100}%`;
+    }
+};
+
+window.formatHUDTime = (seconds) => {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+};
+
+function updateResourceHUD(type, amount) {
+    const el = document.getElementById(`${type.toLowerCase()}-val`);
+    if (el) el.innerText = formatResourceAmount(amount);
+}
+window.updateResourceHUD = updateResourceHUD;
+
+function formatResourceAmount(amount) {
+    if (amount >= 1000000) return (amount / 1000000).toFixed(1) + 'm';
+    if (amount >= 1000) return (amount / 1000).toFixed(1) + 'k';
+    return amount.toString();
+}
+window.formatResourceAmount = formatResourceAmount;
+
+
+function drawTown() {
+    // Render Town Ground
+    ctx.fillStyle = '#1e293b'; // Cobblestone/Dark stone base
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw Town Grid
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.1)';
+    ctx.lineWidth = 1;
+    for (let x = (camera.x % 100); x < canvas.width; x += 100) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = (camera.y % 100); y < canvas.height; y += 100) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    // Draw Town Buildings (Organized by District)
+    const buildings = [
+        // MILITARY DISTRICT (Upper)
+        { name: 'Barracks', x: 200, y: 150, icon: '⚔️', type: 'MILITARY' },
+        { name: 'Stable', x: 450, y: 150, icon: '🐎', type: 'MILITARY' },
+        { name: 'Archery Range', x: 700, y: 150, icon: '🏹', type: 'MILITARY' },
+        { name: 'Church', x: 950, y: 150, icon: '⛪', type: 'MILITARY' },
+        { name: 'Jail', x: 1200, y: 150, icon: '⛓️', type: 'MILITARY' },
+
+        // ECONOMIC DISTRICT (Lower)
+        { name: 'Logging Camp', x: 200, y: 500, icon: '🪵', type: 'ECONOMIC' },
+        { name: 'Farm', x: 450, y: 500, icon: '🌾', type: 'ECONOMIC' },
+        { name: 'Mine', x: 700, y: 500, icon: '⛏️', type: 'ECONOMIC' },
+        { name: 'Market', x: 950, y: 500, icon: '🏪', type: 'ECONOMIC' },
+        { name: 'Embassy', x: 1200, y: 500, icon: '🏛️', type: 'ECONOMIC' }
+    ];
+
+    buildings.forEach(b => {
+        const bx = b.x + camera.x;
+        const by = b.y + camera.y;
+        
+        // Glow effect based on type
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = b.type === 'MILITARY' ? '#ef4444' : '#facc15';
+        
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(bx - 50, by - 50, 100, 100, 15);
+        ctx.fill();
+        ctx.strokeStyle = b.type === 'MILITARY' ? '#ef4444' : '#facc15';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        ctx.shadowBlur = 0;
+        ctx.font = '45px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(b.icon, bx, by + 15);
+        
+        ctx.font = '10px Outfit';
+        ctx.fillStyle = b.type === 'MILITARY' ? '#f87171' : '#facc15';
+        ctx.fillText(b.name.toUpperCase(), bx, by + 65);
+    });
+}
+
+window.handleChatKey = (e) => {
+    if (e.key === 'Enter' || e.keyCode === 13) {
+        window.triggerChatSend();
+    }
+};
+
+window.triggerChatSend = () => {
+    const input = document.getElementById('chat-input');
+    if (!input) return;
+    const msg = input.value.trim();
+    if (msg) {
+        window.sendChatMessage(msg);
+        input.value = '';
+        input.focus();
+    }
+};
+
+window.sendChatMessage = (msg) => {
+    // 1. Emit to backend instead of local append
+    socket.emit('send_global_msg', { message: msg });
+    
+    console.log(`[CHAT] Global message emitted: ${msg}`);
+};
+
+// 1.2 BACKEND EVENT LISTENERS (Real-Time Sync)
+socket.on('exploration_sync', (data) => {
+    console.log(`[Exploration] Synced ${data.exploredTiles.length} tiles from server.`);
+    data.exploredTiles.forEach(tile => window.exploredTiles.add(tile));
+});
+
+socket.on('chat_message', (msgData) => {
+    const chatContainer = document.getElementById('chat-messages');
+    if (!chatContainer) return;
+
+    const isMe = msgData.username === (window.DominionState.commanderName || 'Commander');
+    
+    const msgEl = document.createElement('div');
+    msgEl.className = 'flex flex-col gap-1 animate-slideInRight';
+    msgEl.innerHTML = `
+        <div class="flex items-center gap-2 mb-1">
+            <div class="w-8 h-8 rounded-lg bg-[#facc15]/20 border border-[#facc15]/30 flex items-center justify-center text-[#facc15] shadow-inner">👑</div>
+            <span class="text-[10px] font-black text-white/40 uppercase">${msgData.username}</span>
+            <span class="text-[8px] font-bold text-white/20 ml-auto">Just now</span>
+        </div>
+        <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none">
+            <p class="text-xs text-white/80 leading-relaxed"><span class="text-[#facc15] font-black">[Chat]</span> ${msgData.message}</p>
+        </div>
+    `;
+
+    chatContainer.appendChild(msgEl);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+
+    // Visual flair on ticker
+    const ticker = document.getElementById('system-ticker');
+    if (ticker) {
+        ticker.innerHTML = `[Chat] <span class="text-[#facc15]">${msgData.username}</span>: ${msgData.message}`;
+    }
+});
+
+socket.on('new_direct_message', (data) => {
+    const dmContainer = document.getElementById('dm-messages');
+    if (!dmContainer) return;
+
+    const msgEl = document.createElement('div');
+    msgEl.className = 'flex items-start gap-3 animate-slideInLeft';
+    msgEl.innerHTML = `
+        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${data.fromUsername}" class="w-10 h-10 rounded-lg bg-black/40 border border-[#facc15]/30">
+        <div class="flex flex-col gap-1 max-w-[70%]">
+            <span class="text-[8px] font-black text-white/40 uppercase">${data.fromUsername}</span>
+            <div class="bg-black/60 border border-[#facc15]/30 p-3 rounded-2xl rounded-tl-none">
+                <p class="text-xs text-white">${data.message}</p>
+            </div>
+        </div>
+    `;
+
+    dmContainer.appendChild(msgEl);
+    dmContainer.scrollTop = dmContainer.scrollHeight;
+    
+    // Notification ping
+    window.triggerSystemTicker(`[DM] New message from ${data.fromUsername}`);
+});
+window.handleDMKey = (e) => {
+    if (e.key === 'Enter' || e.keyCode === 13) {
+        window.triggerDMSend();
+    }
+};
+
+window.triggerDMSend = () => {
+    const input = document.getElementById('dm-input');
+    if (!input) return;
+    const msg = input.value.trim();
+    if (msg) {
+        window.sendPrivateMessage(msg);
+        input.value = '';
+        input.focus();
+    }
+};
+
+window.sendPrivateMessage = (msg) => {
+    // 1. Emit to backend
+    // In a real scenario, we'd have the target userId selected in the UI
+    const targetUserId = '65e1234567890abcdef12345'; // Example target
+    socket.emit('send_direct_message', { 
+        recipientId: targetUserId, 
+        message: msg 
+    });
+
+    // 2. Optimistic local append (Sent Bubble)
+    const dmContainer = document.getElementById('dm-messages');
+    if (!dmContainer) return;
+
+    const msgEl = document.createElement('div');
+    msgEl.className = 'flex items-start gap-3 flex-row-reverse animate-slideInRight';
+    msgEl.innerHTML = `
+        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Dominion" class="w-10 h-10 rounded-lg bg-black/40 border border-blue-400/30">
+        <div class="flex flex-col gap-1 max-w-[70%] items-end">
+            <span class="text-[8px] font-black text-white/40 uppercase">You</span>
+            <div class="bg-blue-600/20 border border-blue-400/30 p-3 rounded-2xl rounded-tr-none">
+                <p class="text-xs text-white">${msg}</p>
+            </div>
+        </div>
+    `;
+
+    dmContainer.appendChild(msgEl);
+    dmContainer.scrollTop = dmContainer.scrollHeight;
+
+    console.log(`[DM] Private message sent: ${msg}`);
+};
+
+window.switchSocialTab = (tab) => {
+    const tabs = ['friend', 'recent', 'group', 'add', 'blocked'];
+    tabs.forEach(t => {
+        const btn = document.getElementById(`social-tab-${t}`);
+        if (btn) {
+            if (t === tab) {
+                btn.classList.add('bg-[#facc15]', 'text-[#0f172a]', 'shadow-[0_0_20px_rgba(250,204,21,0.3)]');
+                btn.classList.remove('bg-[#1e293b]', 'text-white/40');
+            } else {
+                btn.classList.remove('bg-[#facc15]', 'text-[#0f172a]', 'shadow-[0_0_20px_rgba(250,204,21,0.3)]');
+                btn.classList.add('bg-[#1e293b]', 'text-white/40');
+            }
+        }
+    });
+
+    const middlePane = document.getElementById('social-middle-pane');
+    const rightPane = document.getElementById('social-right-pane');
+    if (!middlePane || !rightPane) return;
+
+    // Hardened Sync: Refresh data from backend on tab switch
+    if (tab === 'friend') {
+        window.refreshSocialNexus();
+    }
+    if (!middlePane || !rightPane) return;
+    
+    // Dim the chat window when not in friend view
+    if (tab === 'friend') {
+        rightPane.classList.remove('opacity-40', 'pointer-events-none');
+    } else {
+        rightPane.classList.add('opacity-40', 'pointer-events-none');
+    }
+
+    if (tab === 'recent') {
+        middlePane.innerHTML = `
+            <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+                <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">Recent Intelligence</span>
+            </div>
+            <div class="flex-1 p-2 space-y-2 overflow-y-auto custom-scrollbar">
+                <div class="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center gap-3 hover:bg-white/10 transition-all cursor-pointer">
+                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Market" class="w-12 h-12 rounded-lg bg-black/40 border border-white/10">
+                    <div class="flex flex-col">
+                        <span class="text-xs font-black text-white uppercase">Merchant_Jiro</span>
+                        <span class="text-[8px] text-green-400 font-bold mt-1 uppercase">Transmission: 2m ago</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'group') {
+        middlePane.innerHTML = `
+            <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+                <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">Imperial Squads</span>
+            </div>
+            <div class="flex-1 p-2 space-y-2 overflow-y-auto custom-scrollbar">
+                <div class="p-4 bg-blue-500/10 border border-blue-400/30 rounded-2xl flex items-center gap-3 hover:bg-blue-500/20 transition-all cursor-pointer">
+                    <div class="w-12 h-12 rounded-lg bg-black/40 border border-blue-400/30 flex items-center justify-center text-xl shadow-inner">🛡️</div>
+                    <div class="flex flex-col">
+                        <span class="text-xs font-black text-white uppercase">Border Watch [BW]</span>
+                        <span class="text-[8px] text-blue-400 font-bold mt-1 uppercase">12 Commanders Active</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'add') {
+        middlePane.innerHTML = `
+            <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+                <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">Recruit Commanders</span>
+            </div>
+            <div class="flex-1 p-6 space-y-6">
+                <div class="space-y-2">
+                    <span class="text-[8px] font-black text-white/40 uppercase tracking-widest">Imperial Search Engine</span>
+                    <div class="bg-black/60 p-4 rounded-2xl border border-[#facc15]/30 shadow-inner flex gap-3">
+                        <input type="text" placeholder="Commander ID (#0000)..." class="flex-1 bg-transparent text-xs text-white placeholder-white/20 focus:outline-none">
+                        <button class="text-[#facc15]">🔍</button>
+                    </div>
+                </div>
+                <button class="w-full bg-[#facc15] text-[#0f172a] py-4 rounded-xl font-black uppercase text-[10px] tracking-[0.2em] shadow-2xl hover:scale-[1.02] active:scale-95 transition-all">Execute Search</button>
+                <div class="pt-6 border-t border-white/5">
+                    <span class="text-[8px] font-black text-white/40 uppercase tracking-widest">Elite Suggestions</span>
+                    <div class="mt-4 space-y-3">
+                        <div class="p-4 bg-white/5 rounded-2xl flex items-center justify-between border border-white/5 hover:border-[#facc15]/30 transition-all group">
+                            <div class="flex items-center gap-3">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Titan" class="w-10 h-10 rounded-lg bg-black/40">
+                                <span class="text-xs font-black text-white uppercase group-hover:text-[#facc15]">Titan_Slayer</span>
+                            </div>
+                            <button class="bg-[#facc15]/20 text-[#facc15] px-4 py-2 rounded-lg text-[8px] font-black uppercase border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">Add</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'blocked') {
+        middlePane.innerHTML = `
+            <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+                <span class="text-xs font-black text-rose-400 uppercase tracking-widest">Blacklist Nexus</span>
+            </div>
+            <div class="flex-1 p-2 space-y-2 overflow-y-auto custom-scrollbar">
+                <div class="p-4 bg-rose-500/10 border border-rose-400/30 rounded-2xl flex items-center justify-between opacity-80 hover:opacity-100 transition-all">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-black/40 border border-rose-400/30 flex items-center justify-center text-rose-400 text-xl shadow-inner">🚫</div>
+                        <span class="text-xs font-black text-white/60 uppercase">Toxic_Raider</span>
+                    </div>
+                    <button class="bg-rose-600/20 text-rose-400 px-4 py-2 rounded-lg text-[8px] font-black uppercase border border-rose-400/30 hover:bg-rose-500 hover:text-white transition-all">Unblock</button>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'friend') {
+        middlePane.innerHTML = `
+            <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+                <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">My Friends: 3/100</span>
+            </div>
+            <div class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-2">
+                <div class="p-4 bg-[#facc15]/10 border border-[#facc15]/30 rounded-2xl flex items-center gap-3 cursor-pointer hover:bg-[#facc15]/20 transition-all group">
+                    <div class="relative">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Sam" class="w-12 h-12 rounded-lg bg-black/40 border border-[#facc15]/30">
+                        <span class="absolute bottom-0 left-0 right-0 bg-green-500 text-[8px] text-white font-black text-center rounded-b-lg">Online</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xs font-black text-white uppercase group-hover:text-[#facc15]">SamxLev</span>
+                        <span class="text-[8px] text-white/40 font-bold uppercase mt-1">S210 | Lv. 50</span>
+                    </div>
+                </div>
+                <div class="p-4 bg-white/5 border border-white/5 rounded-2xl flex items-center gap-3 cursor-pointer hover:bg-white/10 transition-all opacity-80">
+                    <div class="relative grayscale">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Shadow" class="w-12 h-12 rounded-lg bg-black/40 border border-white/10">
+                        <span class="absolute bottom-0 left-0 right-0 bg-white/20 text-[8px] text-white/60 font-black text-center rounded-b-lg">Offline</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xs font-black text-white/60 uppercase">ShadowKing</span>
+                        <span class="text-[8px] text-white/20 font-bold uppercase mt-1">S210 | Lv. 50</span>
+                    </div>
+                </div>
+                <div class="p-4 bg-[#facc15]/5 border border-[#facc15]/10 rounded-2xl flex items-center gap-3 cursor-pointer hover:bg-[#facc15]/10 transition-all group">
+                    <div class="relative">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Astra" class="w-12 h-12 rounded-lg bg-black/40 border border-[#facc15]/20">
+                        <span class="absolute bottom-0 left-0 right-0 bg-green-500 text-[8px] text-white font-black text-center rounded-b-lg">Online</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xs font-black text-white uppercase group-hover:text-[#facc15]">AstraValkyrie</span>
+                        <span class="text-[8px] text-white/40 font-bold uppercase mt-1">S210 | Lv. 48</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+};
+
+window.toggleViewMode = () => {
+    const btn = document.getElementById('view-toggle-btn');
+    const icon = document.getElementById('view-toggle-icon');
+    
+    if (window.viewMode === 'WORLD') {
+        window.viewMode = 'TOWN';
+        icon.innerText = '🗺️';
+        camera.x = 0;
+        camera.y = 0;
+        window.triggerScreenShake(5);
+    } else {
+        window.viewMode = 'WORLD';
+        icon.innerText = '🏰';
+        window.triggerScreenShake(5);
+        // Cleanly close all panels when exiting TOWN view
+        if (window.closeAllPanels) {
+            window.closeAllPanels();
+        }
+    }
+    
+    updateBuildBtnVisibility();
+    console.log(`[VIEW] Switched to ${window.viewMode} mode.`);
+};
+
+function updateBuildBtnVisibility() {
+    const hammerBtn = document.getElementById('hammer-build-btn');
+    if (hammerBtn) {
+        if (window.viewMode === 'TOWN') {
+            hammerBtn.classList.remove('hidden');
+        } else {
+            hammerBtn.classList.add('hidden');
+        }
+    }
+}
+window.updateBuildBtnVisibility = updateBuildBtnVisibility;
+
+document.addEventListener('mousemove', (e) => {
+    if (window.isPlacementMode) {
+        const rect = canvas.getBoundingClientRect();
+        window.ghostPos.x = e.clientX - rect.left - camera.x;
+        window.ghostPos.y = e.clientY - rect.top - camera.y;
+    }
+});
+
+window.switchGlobalChatTab = (tab) => {
+    const tabs = ['world', 'kingdom', 'alliance', 'chat', 'system'];
+    tabs.forEach(t => {
+        const btn = document.getElementById(`global-tab-${t}`);
+        if (btn) {
+            if (t === tab) {
+                btn.classList.add('bg-[#facc15]', 'text-[#0f172a]', 'shadow-2xl');
+                btn.classList.remove('bg-[#1e293b]', 'text-white/40');
+            } else {
+                btn.classList.remove('bg-[#facc15]', 'text-[#0f172a]', 'shadow-2xl');
+                btn.classList.add('bg-[#1e293b]', 'text-white/40');
+            }
+        }
+    });
+
+    const chatContainer = document.getElementById('chat-messages');
+    if (!chatContainer) return;
+
+    if (tab === 'world') {
+        chatContainer.innerHTML = `
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center gap-2 mb-1">
+                    <div class="w-8 h-8 rounded-lg bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-rose-400 shadow-inner">🏆</div>
+                    <span class="text-[10px] font-black text-white/40 uppercase">Global_Commander [S105]</span>
+                </div>
+                <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none">
+                    <p class="text-xs text-white/80 leading-relaxed"><span class="text-rose-400 font-black">[Global]</span> Any players from S105 here? We are looking for active raiders.</p>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'kingdom') {
+        chatContainer.innerHTML = `
+            <div class="flex flex-col gap-1 opacity-60">
+                <div class="flex items-center gap-2 mb-1">
+                    <div class="w-8 h-8 rounded-lg bg-green-500/20 border border-green-400/30 flex items-center justify-center text-green-400 shadow-inner">🌍</div>
+                    <span class="text-[10px] font-black text-white/40 uppercase">Kingdom Intelligence</span>
+                </div>
+                <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none">
+                    <p class="text-xs text-white/80 leading-relaxed"><span class="text-green-400 font-black">[Kingdom]</span> Kingdom #210 borders are stable. No incursions detected.</p>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'alliance') {
+        chatContainer.innerHTML = `
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center gap-2 mb-1">
+                    <div class="w-8 h-8 rounded-lg bg-[#facc15]/20 border border-[#facc15]/30 flex items-center justify-center text-[#facc15] shadow-inner">🛡️</div>
+                    <span class="text-[10px] font-black text-white/40 uppercase">Alliance_Officer</span>
+                </div>
+                <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none">
+                    <p class="text-xs text-white/80 leading-relaxed"><span class="text-blue-400 font-black">[Alliance]</span> New tithe collected. Vault capacity increased by 5,000 Iron.</p>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'system') {
+        chatContainer.innerHTML = `
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center gap-2 mb-1">
+                    <div class="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner">⚙️</div>
+                    <span class="text-[10px] font-black text-white/40 uppercase">Imperial Nexus</span>
+                </div>
+                <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none">
+                    <p class="text-xs text-white/80 leading-relaxed"><span class="text-[#facc15] font-black">[System]</span> Daily maintenance complete. Resource tick efficiency +5%.</p>
+                </div>
+            </div>
+        `;
+    } else {
+        // Restore default chat view (simulated)
+        location.reload();
+    }
+};
+
+window.shareTacticalLocation = () => {
+    const input = document.getElementById('chat-input');
+    if (input) {
+        const x = Math.floor(Math.random() * 500);
+        const y = Math.floor(Math.random() * 500);
+        input.value += ` [Coord: X${x} Y${y}] `;
+        input.focus();
+    }
+};
+
+window.injectImperialEmoji = () => {
+    const emojis = ['⚔️', '🛡️', '👑', '🏰', '🔥', '💎'];
+    const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+    const input = document.getElementById('chat-input');
+    if (input) {
+        input.value += ` ${emoji} `;
+        input.focus();
+    }
+};
+
+window.openImperialPanel = (type) => {
+    const modal = document.getElementById('imperial-modal');
+    const title = document.getElementById('modal-title');
+    const content = document.getElementById('modal-content');
+    if (!modal || !title || !content) return;
+
+    modal.classList.remove('hidden');
+    content.innerHTML = ''; // Clear
+
+    if (type === 'more') {
+        title.innerText = 'Imperial System Nexus';
+        content.innerHTML = `
+            <div class="grid grid-cols-2 gap-6">
+                <div class="p-6 bg-white/5 rounded-3xl border border-white/10 hover:border-[#facc15]/50 transition-all cursor-pointer">
+                    <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">Tactical Settings</span>
+                    <p class="text-[10px] text-white/40 mt-2">Adjust resolution, HUD scale, and sensory feedback.</p>
+                </div>
+                <div class="p-6 bg-white/5 rounded-3xl border border-white/10 hover:border-[#facc15]/50 transition-all cursor-pointer">
+                    <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">Account Sync</span>
+                    <p class="text-[10px] text-white/40 mt-2">Secure your Dominion ID via Imperial Cloud.</p>
+                </div>
+                <div class="p-6 bg-rose-500/10 rounded-3xl border border-rose-500/30 hover:bg-rose-500/20 transition-all cursor-pointer col-span-2 text-center">
+                    <span class="text-xs font-black text-rose-400 uppercase tracking-widest">Decommission Unit (Log Out)</span>
+                </div>
+            </div>
+        `;
+    } else if (type === 'items') {
+        title.innerText = 'Imperial Vault: Inventory';
+        content.innerHTML = `
+            <div class="grid grid-cols-4 gap-4">
+                <div class="aspect-square bg-black/40 rounded-2xl border-2 border-[#facc15]/30 p-2 flex flex-col items-center justify-center gap-2 hover:border-[#facc15] transition-all cursor-pointer relative group">
+                    <span class="text-3xl">🚀</span>
+                    <span class="text-[8px] font-black text-white/60 uppercase">8h Speedup</span>
+                    <span class="absolute top-1 right-2 text-[#facc15] text-[10px] font-black">x12</span>
+                </div>
+                <div class="aspect-square bg-black/40 rounded-2xl border-2 border-blue-400/30 p-2 flex flex-col items-center justify-center gap-2 hover:border-blue-400 transition-all cursor-pointer relative group">
+                    <span class="text-3xl">🛡️</span>
+                    <span class="text-[8px] font-black text-white/60 uppercase">24h Shield</span>
+                    <span class="absolute top-1 right-2 text-blue-400 text-[10px] font-black">x2</span>
+                </div>
+                <div class="aspect-square bg-black/40 rounded-2xl border-2 border-green-400/30 p-2 flex flex-col items-center justify-center gap-2 hover:border-green-400 transition-all cursor-pointer relative group">
+                    <span class="text-3xl">🍞</span>
+                    <span class="text-[8px] font-black text-white/60 uppercase">500k Food</span>
+                    <span class="absolute top-1 right-2 text-green-400 text-[10px] font-black">x5</span>
+                </div>
+            </div>
+        `;
+    } else if (type === 'quest') {
+        title.innerText = 'Dominion Objectives';
+        content.innerHTML = `
+            <div class="space-y-4">
+                <div class="p-6 bg-[#facc15]/10 border-l-4 border-[#facc15] rounded-r-3xl flex justify-between items-center">
+                    <div>
+                        <span class="text-[8px] font-black text-[#facc15] uppercase tracking-widest">Active Objective</span>
+                        <h4 class="text-lg font-black text-white uppercase mt-1">Foundations of Empire</h4>
+                        <p class="text-xs text-white/40 mt-1">Upgrade 3 Resource Nodes to Lv. 10 (2/3)</p>
+                    </div>
+                    <button class="bg-[#facc15] text-[#0f172a] px-6 py-2 rounded-xl font-black uppercase text-[10px]">Claim</button>
+                </div>
+                <div class="p-6 bg-white/5 border-l-4 border-white/20 rounded-r-3xl opacity-60">
+                    <span class="text-[8px] font-black text-white/20 uppercase tracking-widest">Locked Objective</span>
+                    <h4 class="text-lg font-black text-white/60 uppercase mt-1">March of the Legion</h4>
+                    <p class="text-xs text-white/20 mt-1">Train 1,000 Imperial Guardians</p>
+                </div>
+            </div>
+        `;
+    } else if (type === 'mail') {
+        title.innerText = 'Imperial Communications';
+        content.innerHTML = `
+            <div class="space-y-2">
+                <div class="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center gap-4 hover:bg-white/10 transition-all cursor-pointer border-l-4 border-l-blue-400">
+                    <div class="text-2xl">📜</div>
+                    <div class="flex-1">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-black text-white uppercase">Imperial Decree: Season 2</span>
+                            <span class="text-[8px] text-white/20">2h ago</span>
+                        </div>
+                        <p class="text-[10px] text-white/40 mt-1 truncate">Commander, the new season of Dominion Apex has begun. Prepare your forces...</p>
+                    </div>
+                </div>
+                <div class="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center gap-4 hover:bg-white/10 transition-all cursor-pointer opacity-60">
+                    <div class="text-2xl">⚔️</div>
+                    <div class="flex-1">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-black text-white uppercase">Battle Report: Victory</span>
+                            <span class="text-[8px] text-white/20">1d ago</span>
+                        </div>
+                        <p class="text-[10px] text-white/40 mt-1 truncate">Your scout successfully returned from the Uncharted Region...</p>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (type === 'heroes') {
+        title.innerText = 'Imperial Hero Council';
+        content.innerHTML = `
+            <div class="grid grid-cols-3 gap-6">
+                <div class="bg-black/60 rounded-[32px] border-2 border-[#facc15]/30 overflow-hidden group hover:border-[#facc15] transition-all cursor-pointer">
+                    <div class="h-48 bg-gradient-to-t from-black to-transparent relative">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Ares" class="w-full h-full object-cover">
+                        <div class="absolute bottom-4 left-4">
+                            <span class="bg-[#facc15] text-[#0f172a] px-3 py-1 rounded-lg text-[10px] font-black uppercase">General</span>
+                            <h4 class="text-white font-black uppercase mt-1">Ares Prime</h4>
+                        </div>
+                    </div>
+                    <div class="p-4 bg-[#0f172a]/60">
+                        <div class="flex justify-between text-[8px] font-black uppercase text-white/40 mb-2">
+                            <span>Power: 124k</span>
+                            <span>Level: 50</span>
+                        </div>
+                        <div class="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                            <div class="w-full h-full bg-[#facc15]"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+};
+
+// 1.3 SOCIAL NEXUS BACKEND SYNC
+window.activeFriends = [];
+
+window.refreshSocialNexus = async () => {
+    const userId = localStorage.getItem('userId') || '664366666666666666666666'; // Fallback to Dev
+    try {
+        const res = await fetch(`/api/friends/list/${userId}`);
+        if (res.ok) {
+            window.activeFriends = await res.json();
+        } else {
+            throw new Error('API response not ok');
+        }
+    } catch (err) {
+        console.warn('[Social] Sync error, falling back to mock details:', err);
+        // Using mock data fallback to ensure preview looks premium even if API has no records
+        if (!window.activeFriends || window.activeFriends.length === 0) {
+            window.activeFriends = [
+                { id: 'f1', username: 'SamxLev', level: 50, status: 'ONLINE' },
+                { id: 'f2', username: 'ShadowKing', level: 50, status: 'OFFLINE' },
+                { id: 'f3', username: 'AstraValkyrie', level: 48, status: 'ONLINE' }
+            ];
+        }
+    }
+    window.renderFriendsList();
+};
+
+window.renderFriendsList = () => {
+    const middlePane = document.getElementById('social-middle-pane');
+    if (!middlePane) return;
+
+    const listHtml = window.activeFriends.map(f => `
+        <div class="p-4 ${f.status === 'ONLINE' ? 'bg-[#facc15]/10 border-[#facc15]/30' : 'bg-white/5 border-white/5 opacity-80'} border rounded-2xl flex items-center gap-3 cursor-pointer hover:bg-white/10 transition-all group" onclick="window.selectFriendChat('${f.id}')">
+            <div class="relative ${f.status === 'OFFLINE' ? 'grayscale' : ''}">
+                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${f.username}" class="w-12 h-12 rounded-lg bg-black/40 border border-white/10">
+                <span class="absolute bottom-0 left-0 right-0 ${f.status === 'ONLINE' ? 'bg-green-500' : 'bg-white/20'} text-[8px] text-white font-black text-center rounded-b-lg">
+                    ${f.status}
+                </span>
+            </div>
+            <div class="flex flex-col">
+                <span class="text-xs font-black text-white uppercase group-hover:text-[#facc15]">${f.username}</span>
+                <span class="text-[8px] text-white/40 font-bold uppercase mt-1">S210 | Lv. ${f.level}</span>
+            </div>
+        </div>
+    `).join('');
+
+    middlePane.innerHTML = `
+        <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+            <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">My Friends: ${window.activeFriends.length}/100</span>
+        </div>
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-2">
+            ${listHtml}
+        </div>
+    `;
+};
+
+window.selectFriendChat = (friendId) => {
+    const friend = window.activeFriends.find(f => f.id === friendId);
+    if (!friend) return;
+    
+    // In production, this would join a socket room: socket.emit('join_friend_chat', { roomId: friend.roomId });
+    document.getElementById('social-right-pane').classList.remove('opacity-40', 'pointer-events-none');
+    
+    // Update Right Pane Header
+    const header = document.querySelector('#social-right-pane .text-center span');
+    if (header) header.innerText = `Chat with ${friend.username}`;
+};
+
+// Listen for status changes
+socket.on('commander_status_update', (data) => {
+    const friend = window.activeFriends.find(f => f.username === data.username);
+    if (friend) {
+        friend.status = data.status;
+        window.renderFriendsList();
+        window.triggerSystemTicker(`[Social] ${data.username} is now ${data.status}`);
+    }
+});
+
+socket.on('friend_status_changed', (data) => {
+    const friend = window.activeFriends.find(f => f.id === data.userId || f.username === data.username);
+    if (friend) {
+        friend.status = data.status;
+        window.renderFriendsList();
+    }
+});
+// 1.5 ALLIANCE HUB LOGIC (Drawer & Tabs)
+window.currentAllianceTab = 'recruitment';
+
+window.openImperialModule = (moduleId) => {
+    const modules = [
+        'directory-panel',
+        'items-panel',
+        'quests-panel',
+        'alliance-panel',
+        'mail-panel',
+        'hero-panel'
+    ];
+
+    console.log(`[Imperial Hub] Activating module: ${moduleId}`);
+
+    modules.forEach(id => {
+        const panel = document.getElementById(id);
+        if (panel) {
+            if (id === moduleId) {
+                panel.classList.remove('hidden');
+            } else {
+                panel.classList.add('hidden');
+            }
+        }
+    });
+};
+
+window.toggleAlliancePanel = () => {
+    const panel = document.getElementById('alliance-panel');
+    if (panel && !panel.classList.contains('hidden')) {
+        panel.classList.add('hidden');
+    } else {
+        window.openImperialModule('alliance-panel');
+    }
+};
+window.closeAllPanels = () => {
+    ['directory-panel', 'items-panel', 'quests-panel', 'alliance-panel', 'mail-panel', 'hero-panel']
+        .forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    document.getElementById('build-panel')?.classList.remove('open');
+};
+
+// --- AETHER ENGINEERING SANCTUM BUILD LOGIC ---
+window.BuildSectorStructures = [
+    // ECONOMIC SECTOR
+    {
+        id: 'FARM',
+        name: 'Grain Farm',
+        icon: '🌾',
+        sector: 'ECONOMIC',
+        cost: 500,
+        desc: 'Produces essential food reserves to feed and support advanced infantries.',
+        locked: false
+    },
+    {
+        id: 'LUMBER_MILL',
+        name: 'Lumber Camp',
+        icon: '🪓',
+        sector: 'ECONOMIC',
+        cost: 800,
+        desc: 'Mines thick hardwood logs for heavy defensive structures and machinery.',
+        locked: false
+    },
+    {
+        id: 'MINE',
+        name: 'Iron Mine',
+        icon: '⛏️',
+        sector: 'ECONOMIC',
+        cost: 1200,
+        desc: 'Extracts precious raw iron ore for armor smelting and cohort upgrades.',
+        locked: false
+    },
+    {
+        id: 'SOVEREIGN_BANK',
+        name: 'Sovereign Bank',
+        icon: '🏛️',
+        sector: 'ECONOMIC',
+        cost: 5000,
+        desc: 'Generates imperial tax dividends directly into the treasury vaults.',
+        locked: true,
+        unlockText: 'Capital Level 5'
+    },
+    // MILITARY SECTOR
+    {
+        id: 'BARRACKS',
+        name: 'Barracks',
+        icon: '⚔️',
+        sector: 'MILITARY',
+        cost: 1500,
+        desc: 'Trains basic footmen and standard skirmishers into combat-ready warriors.',
+        locked: false
+    },
+    {
+        id: 'ARCHERY_RANGE',
+        name: 'Archery Range',
+        icon: '🏹',
+        sector: 'MILITARY',
+        cost: 1800,
+        desc: 'Assembles long-range archers and precision high-velocity snipers.',
+        locked: false
+    },
+    {
+        id: 'STABLE',
+        name: 'Stable',
+        icon: '🐎',
+        sector: 'MILITARY',
+        cost: 2500,
+        desc: 'Breeds majestic light and armored chargers for high-speed battlefield sweeps.',
+        locked: false
+    },
+    {
+        id: 'AETHER_SANCTUM',
+        name: 'Aether Sanctum',
+        icon: '🔮',
+        sector: 'MILITARY',
+        cost: 6000,
+        desc: 'Unlocks rare battle mages and deep dimensional space-bending commandos.',
+        locked: true,
+        unlockText: 'Capital Level 10'
+    },
+    // DEFENSIVE SECTOR
+    {
+        id: 'OUTPOST_TOWER',
+        name: 'Outpost Tower',
+        icon: '🗼',
+        sector: 'DEFENSIVE',
+        cost: 1000,
+        desc: 'Erects defensive outpost guards to secure tactical territorial frontiers.',
+        locked: false
+    },
+    {
+        id: 'LASER_TURRET',
+        name: 'Laser Turret',
+        icon: '⚡',
+        sector: 'DEFENSIVE',
+        cost: 3000,
+        desc: 'Fires focused thermal bolts at incoming rogue scout corps.',
+        locked: false
+    },
+    {
+        id: 'PLASMA_WALL',
+        name: 'Plasma Wall',
+        icon: '🛡️',
+        sector: 'DEFENSIVE',
+        cost: 5000,
+        desc: 'Projects heavy, impenetrable magnetic force-shields covering boundaries.',
+        locked: false
+    },
+    {
+        id: 'CITADEL_NEXUS',
+        name: 'Citadel Nexus',
+        icon: '👑',
+        sector: 'DEFENSIVE',
+        cost: 12000,
+        desc: 'Spawns an administrative sub-hub representing total regional sovereign might.',
+        locked: true,
+        unlockText: 'Capital Level 15'
+    }
+];
+
+const sectorDetails = {
+    'ECONOMIC': {
+        title: 'Economic Sector',
+        desc: 'Erect automated resource structures to optimize regional extraction and support the frontlines.'
+    },
+    'MILITARY': {
+        title: 'Military Sector',
+        desc: 'Establish advanced training academies and assembly camps to deploy high-tier imperial armies.'
+    },
+    'DEFENSIVE': {
+        title: 'Tactical Defense',
+        desc: 'Secure your settlement with plasma walls, outpost towers, and automated energy turrets.'
+    }
+};
+
+window.toggleBuildPanel = () => {
+    const panel = document.getElementById('build-panel');
+    if (!panel) return;
+    const isOpen = panel.classList.contains('open');
+    window.closeAllPanels();
+    if (!isOpen) {
+        panel.classList.add('open');
+        window.switchBuildCategory('ECONOMIC');
+    } else {
+        panel.classList.remove('open');
+    }
+};
+
+window.switchBuildCategory = (category) => {
+    // Update category title and description
+    const titleEl = document.getElementById('build-category-title');
+    const descEl = document.getElementById('build-category-desc');
+    if (titleEl) titleEl.innerText = sectorDetails[category].title.toUpperCase();
+    if (descEl) descEl.innerText = sectorDetails[category].desc;
+
+    // Highlight tabs
+    ['ECONOMIC', 'MILITARY', 'DEFENSIVE'].forEach(cat => {
+        const tab = document.getElementById(`tab-build-${cat.toLowerCase()}`);
+        if (tab) {
+            if (cat === category) {
+                tab.className = 'w-full py-3 rounded-2xl flex items-center gap-3 px-4 font-black uppercase text-[10px] tracking-wider transition-all select-none bg-[#facc15] text-[#0f172a] shadow-lg border border-[#facc15]';
+            } else {
+                tab.className = 'w-full py-3 rounded-2xl flex items-center gap-3 px-4 font-black uppercase text-[10px] tracking-wider transition-all select-none text-white/40 border border-white/5 hover:border-[#facc15]/40 hover:text-white bg-white/5';
+            }
+        }
+    });
+
+    // Position pointer
+    const activeTab = document.getElementById(`tab-build-${category.toLowerCase()}`);
+    const pointer = document.getElementById('tab-selector-pointer');
+    if (activeTab && pointer) {
+        const pointerHeight = pointer.offsetHeight || 32;
+        pointer.style.top = `${activeTab.offsetTop + activeTab.offsetHeight / 2 - pointerHeight / 2}px`;
+    }
+
+    // Render cards
+    const container = document.getElementById('build-cards-container');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const structures = window.BuildSectorStructures.filter(s => s.sector === category);
+    structures.forEach((s, idx) => {
+        const card = document.createElement('div');
+        card.className = `build-card ${s.locked ? 'locked-card' : ''} group`;
+        card.style.animationDelay = `${idx * 0.08}s`;
+
+        if (s.locked) {
+            card.innerHTML = `
+                <div class="blueprint-viewport relative w-full h-32 bg-gradient-to-b from-slate-950 to-black rounded-2xl border-2 border-white/5 overflow-hidden flex items-center justify-center mb-2 grayscale opacity-40">
+                    <div class="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px] opacity-5"></div>
+                    <div class="iso-ground w-20 h-12 bg-[#1e293b] border border-white/10 rounded-xl transform rotateX-[60deg] rotateZ-[-45deg] flex items-center justify-center shadow-2xl relative"></div>
+                    <div class="floating-icon absolute text-3xl transform -translate-y-2 filter drop-shadow-[0_10px_15px_rgba(255,255,255,0.1)]">
+                        ${s.icon}
+                    </div>
+                    <div class="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-md text-[8px] font-black text-rose-400 border border-rose-500/20">LOCKED</div>
+                </div>
+                <div class="flex flex-col flex-1">
+                    <h4 class="text-sm font-black text-white/50 uppercase tracking-wide mt-1">${s.name}</h4>
+                    <p class="text-[9px] text-white/30 mt-2 leading-relaxed flex-1">${s.desc}</p>
+                    <div class="mt-2 bg-rose-500/10 border border-rose-500/20 py-1.5 px-2 rounded-xl text-center">
+                        <span class="text-[8px] font-black text-rose-400 uppercase tracking-wider">Requires: ${s.unlockText}</span>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between">
+                    <span class="text-[9px] font-black text-white/30">COST: ${s.cost} <span class="opacity-30">💰</span></span>
+                    <button class="px-5 py-2 rounded-xl bg-white/5 text-white/20 text-[9px] font-black uppercase tracking-widest cursor-not-allowed" disabled>Locked</button>
+                </div>
+            `;
+        } else {
+            card.innerHTML = `
+                <div class="blueprint-viewport relative w-full h-32 bg-gradient-to-b from-slate-900 to-black rounded-2xl border-2 border-white/5 overflow-hidden flex items-center justify-center mb-2">
+                    <!-- Grid overlay for tech look -->
+                    <div class="absolute inset-0 bg-[radial-gradient(#facc15_1px,transparent_1px)] [background-size:16px_16px] opacity-10"></div>
+                    
+                    <!-- Isometric Ground Sheet -->
+                    <div class="iso-ground w-20 h-12 bg-[#1e293b] border-2 border-[#facc15]/30 rounded-xl transform rotateX-[60deg] rotateZ-[-45deg] flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.8)] relative group-hover:border-[#facc15] transition-all duration-300">
+                        <!-- Inner glowing design -->
+                        <div class="absolute inset-2 border border-[#facc15]/20 rounded-lg"></div>
+                        <!-- Pulsing glowing ring -->
+                        <div class="absolute inset-0 rounded-xl border border-cyan-400/30 animate-ping opacity-20"></div>
+                    </div>
+                    
+                    <!-- Floating Building Icon -->
+                    <div class="floating-icon absolute text-3xl transform -translate-y-2 hover:scale-110 transition-transform duration-300 filter drop-shadow-[0_10px_15px_rgba(250,204,21,0.4)] animate-float">
+                        ${s.icon}
+                    </div>
+                    
+                    <div class="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-md text-[8px] font-black text-green-400 border border-green-500/20">READY</div>
+                </div>
+                <div class="flex flex-col flex-1">
+                    <h4 class="text-sm font-black text-[#facc15] uppercase tracking-wide mt-1">${s.name}</h4>
+                    <p class="text-[9px] text-white/60 mt-2 leading-relaxed flex-1">${s.desc}</p>
+                    <div class="mt-2 bg-[#facc15]/5 border border-[#facc15]/10 py-1.5 px-2 rounded-xl text-center">
+                        <span class="text-[8px] font-black text-[#facc15] uppercase tracking-wider">Deploy Available</span>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between">
+                    <span class="text-[9px] font-black text-white/60">COST: ${s.cost} <span class="text-[#facc15]">💰</span></span>
+                    <button onclick="window.initiateConstruction('${s.id}', ${s.cost})" class="px-5 py-2 rounded-xl bg-gradient-to-r from-[#facc15] to-amber-500 hover:scale-105 text-[#0f172a] text-[9px] font-black uppercase tracking-widest transition-all shadow-[0_0_15px_rgba(250,204,21,0.2)]">Build</button>
+                </div>
+            `;
+        }
+        container.appendChild(card);
+    });
+};
+
+window.initiateConstruction = (id, cost) => {
+    if (window.DominionState.resources.gold < cost) {
+        window.triggerSystemTicker("INSUFFICIENT GOLD FOR CONSTRUCTION!");
+        return;
+    }
+    // Decrement gold locally immediately
+    window.DominionState.resources.gold -= cost;
+    window.updateResourceHUD('GOLD', window.DominionState.resources.gold);
+    window.saveGameState();
+
+    // Toggle off Build Panel and launch placement ghost mode
+    document.getElementById('build-panel').classList.remove('open');
+    window.startPlacement(id);
+    window.triggerSystemTicker(`[Construct] Core systems locked. Standard placement ghost activated.`);
+};
+window.switchAllianceTab = (tab) => {
+    window.currentAllianceTab = tab;
+    console.log(`[Alliance] Switching to tab: ${tab}`);
+    const content = document.getElementById('alliance-main-content'); 
+    if (!content) return;
+    
+    // Update active button styles
+    const tabsContainer = document.querySelector('#alliance-panel .overflow-x-auto');
+    if (tabsContainer) {
+        const buttons = tabsContainer.querySelectorAll('button');
+        buttons.forEach(btn => {
+            const onclickAttr = btn.getAttribute('onclick') || '';
+            if (onclickAttr.includes(`'${tab}'`)) {
+                btn.className = "px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest bg-[#facc15] text-[#0f172a] shadow-lg whitespace-nowrap";
+            } else {
+                btn.className = "px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap";
+            }
+        });
+    }
+
+    // Render tab content
+    if (tab === 'overview') {
+        content.innerHTML = `
+            <div class="flex flex-col gap-6">
+                <div class="bg-black/40 border border-[#facc15]/30 rounded-3xl p-6 flex items-center gap-6">
+                    <div class="w-24 h-24 rounded-2xl bg-[#3d2b1f] border-2 border-[#facc15] flex items-center justify-center text-5xl">🛡️</div>
+                    <div class="flex-1">
+                        <h3 class="text-xl font-black text-white uppercase tracking-widest">[KRAK] Kraken's Reach</h3>
+                        <p class="text-xs text-white/60 mt-1 italic">"Rule the seas, conquer the shores. For the Empire!"</p>
+                        <div class="flex gap-4 mt-3">
+                            <span class="text-[10px] bg-[#facc15]/10 text-[#facc15] font-black px-3 py-1 rounded-full border border-[#facc15]/20">MIGHT: 1.2B</span>
+                            <span class="text-[10px] bg-blue-500/10 text-blue-400 font-black px-3 py-1 rounded-full border border-blue-500/20">MEMBERS: 48/100</span>
+                            <span class="text-[10px] bg-green-500/10 text-green-400 font-black px-3 py-1 rounded-full border border-green-500/20">RANK: #4</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-6">
+                    <div class="bg-black/30 border border-white/5 rounded-3xl p-6">
+                        <h4 class="text-xs font-black text-[#facc15] uppercase tracking-widest mb-4">Alliance Announcements</h4>
+                        <p class="text-xs text-white/80 leading-relaxed font-serif">Attention Commanders! The rally against the Dread Citadel is scheduled for 20:00 UTC. Ensure your highest tier troops are healed and ready. Coordinate with Lord_Vortex for marching order.</p>
+                    </div>
+                    <div class="bg-black/30 border border-white/5 rounded-3xl p-6 flex flex-col justify-between">
+                        <div>
+                            <h4 class="text-xs font-black text-[#facc15] uppercase tracking-widest mb-4">Capital Territory</h4>
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-white/60">HQ Coordinates:</span>
+                                <span class="font-black text-white">S210 | X:240, Y:550</span>
+                            </div>
+                            <div class="flex justify-between items-center text-xs mt-2">
+                                <span class="text-white/60">Control Radius:</span>
+                                <span class="font-black text-white">12 Sectors</span>
+                            </div>
+                        </div>
+                        <button onclick="window.switchAllianceTab('territory')" class="w-full bg-[#facc15] text-[#0f172a] font-black py-3 rounded-xl text-[10px] uppercase tracking-widest mt-4">View Territory</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'roster') {
+        content.innerHTML = `
+            <div class="space-y-4">
+                <div class="grid grid-cols-4 px-6 text-[10px] font-black text-white/20 uppercase tracking-[0.2em]">
+                    <span>Player</span>
+                    <span>Rank</span>
+                    <span class="text-center">Last Online</span>
+                    <span class="text-right">Power</span>
+                </div>
+                
+                <!-- Player Card: Leader -->
+                <div class="bg-[#facc15]/10 border-2 border-[#facc15]/40 rounded-3xl p-4 grid grid-cols-4 items-center shadow-inner group hover:bg-[#facc15]/15 transition-all">
+                    <div class="flex items-center gap-3">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Vortex" class="w-10 h-10 rounded-xl bg-black/40 border border-[#facc15]/30">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-black text-white uppercase tracking-widest">Lord_Vortex</span>
+                            <span class="text-[8px] text-[#facc15] font-black mt-0.5">🛡️ LEADER</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-black text-white/60 uppercase">Leader</span>
+                    <span class="text-center text-[10px] text-green-400 font-black">ONLINE</span>
+                    <span class="text-right text-sm font-black text-white">50.2M</span>
+                </div>
+
+                <!-- Player Card: Officer -->
+                <div class="bg-black/20 border border-white/5 rounded-3xl p-4 grid grid-cols-4 items-center group hover:bg-black/30 transition-all">
+                    <div class="flex items-center gap-3">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Kraken" class="w-10 h-10 rounded-xl bg-black/40 border border-white/10">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-black text-white uppercase tracking-widest text-white/80">Kraken_King</span>
+                            <span class="text-[8px] text-blue-400 font-black mt-0.5">💎 OFFICER</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-black text-white/40 uppercase">Officer</span>
+                    <span class="text-center text-[10px] text-white/60">1hr ago</span>
+                    <span class="text-right text-sm font-black text-white/80">22.2M</span>
+                </div>
+
+                <!-- Player Card: Elite -->
+                <div class="bg-black/20 border border-white/5 rounded-3xl p-4 grid grid-cols-4 items-center group hover:bg-black/30 transition-all">
+                    <div class="flex items-center gap-3">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Astra" class="w-10 h-10 rounded-xl bg-black/40 border border-white/10">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-black text-white uppercase tracking-widest text-white/80">AstraValkyrie</span>
+                            <span class="text-[8px] text-purple-400 font-black mt-0.5">⚔️ ELITE</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-black text-white/40 uppercase">Elite</span>
+                    <span class="text-center text-[10px] text-green-400 font-black">ONLINE</span>
+                    <span class="text-right text-sm font-black text-white/80">18.5M</span>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'territory') {
+        content.innerHTML = `
+            <div class="grid grid-cols-3 gap-6">
+                <div class="col-span-2 bg-black/30 border border-white/5 rounded-3xl p-6">
+                    <h4 class="text-xs font-black text-[#facc15] uppercase tracking-widest mb-4">Territory Influence Nodes</h4>
+                    <div class="space-y-3">
+                        <div class="bg-black/40 border border-white/5 p-3 rounded-2xl flex justify-between items-center">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">🗼</span>
+                                <div>
+                                    <h5 class="text-xs font-black text-white uppercase">Outpost Alfa</h5>
+                                    <span class="text-[8px] text-white/40">Coordinates: X:240, Y:550</span>
+                                </div>
+                            </div>
+                            <span class="text-[10px] bg-green-500/10 text-green-400 font-black px-2 py-0.5 rounded-full border border-green-500/20">SECURE</span>
+                        </div>
+                        <div class="bg-black/40 border border-white/5 p-3 rounded-2xl flex justify-between items-center">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">🗼</span>
+                                <div>
+                                    <h5 class="text-xs font-black text-white uppercase">Outpost Beta</h5>
+                                    <span class="text-[8px] text-white/40">Coordinates: X:248, Y:554</span>
+                                </div>
+                            </div>
+                            <span class="text-[10px] bg-green-500/10 text-green-400 font-black px-2 py-0.5 rounded-full border border-green-500/20">SECURE</span>
+                        </div>
+                        <div class="bg-black/40 border border-white/5 p-3 rounded-2xl flex justify-between items-center opacity-60">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">🗼</span>
+                                <div>
+                                    <h5 class="text-xs font-black text-white uppercase">Outpost Gamma</h5>
+                                    <span class="text-[8px] text-white/40">Coordinates: X:255, Y:560</span>
+                                </div>
+                            </div>
+                            <span class="text-[10px] bg-orange-500/10 text-orange-400 font-black px-2 py-0.5 rounded-full border border-orange-500/20">UNDER RAID</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-black/30 border border-white/5 rounded-3xl p-6 flex flex-col justify-between">
+                    <div>
+                        <h4 class="text-xs font-black text-[#facc15] uppercase tracking-widest mb-4">Tax Collector</h4>
+                        <p class="text-[10px] text-white/60 mb-4">Controlled sectors automatically collect taxes from non-alliance lords marching through territory.</p>
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="text-white/60">Current Rate:</span>
+                            <span class="font-black text-white">5% Gold</span>
+                        </div>
+                        <div class="flex justify-between items-center text-xs mt-2">
+                            <span class="text-white/60">Hourly Yield:</span>
+                            <span class="font-black text-white">12.5K Gold</span>
+                        </div>
+                    </div>
+                    <button onclick="window.triggerSystemTicker('[Tax] Collected 12.5K Gold in regional taxes!'); this.style.opacity = '0.5'; this.innerText = 'Collected';" class="w-full bg-[#facc15] text-[#0f172a] font-black py-3 rounded-xl text-[10px] uppercase tracking-widest mt-4">Collect Taxes</button>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'war') {
+        content.innerHTML = `
+            <div class="grid grid-cols-1 gap-4">
+                <!-- Header Row -->
+                <div class="grid grid-cols-4 px-6 text-[10px] font-black text-white/20 uppercase tracking-[0.2em]">
+                    <span>Player</span>
+                    <span>Rank</span>
+                    <span class="text-center">Last Online</span>
+                    <span class="text-right">Power</span>
+                </div>
+                
+                <!-- Player Card: Leader (Resized constraints to prevent text overlap) -->
+                <div class="bg-[#facc15]/10 border-2 border-[#facc15]/40 rounded-3xl p-4 grid grid-cols-4 items-center shadow-inner group hover:bg-[#facc15]/15 transition-all">
+                    <div class="flex items-center gap-3">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Vortex" class="w-10 h-10 rounded-xl bg-black/40 border border-[#facc15]/30">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-black text-white uppercase tracking-widest">Lord_Vortex</span>
+                            <span class="text-[8px] text-[#facc15] font-black mt-0.5">🛡️ LEADER</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-black text-white/60 uppercase">Leader</span>
+                    <div class="text-center flex flex-col">
+                        <span class="text-[8px] text-white/40 uppercase">Last Online</span>
+                        <span class="text-[10px] text-green-400 font-black">ONLINE</span>
+                    </div>
+                    <div class="text-right flex flex-col">
+                        <span class="text-[8px] text-white/40 uppercase">Power</span>
+                        <span class="text-xs font-black text-white">50.2M</span>
+                    </div>
+                </div>
+
+                <!-- Player Card: Officer (Resized constraints to prevent text overlap) -->
+                <div class="bg-black/20 border border-white/5 rounded-3xl p-4 grid grid-cols-4 items-center group hover:bg-black/30 transition-all">
+                    <div class="flex items-center gap-3">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Kraken" class="w-10 h-10 rounded-xl bg-black/40 border border-white/10">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-black text-white uppercase tracking-widest text-white/80">Kraken_King</span>
+                            <span class="text-[8px] text-blue-400 font-black mt-0.5">💎 OFFICER</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-black text-white/40 uppercase">Officer</span>
+                    <div class="text-center flex flex-col">
+                        <span class="text-[8px] text-white/40 uppercase">Last Online</span>
+                        <span class="text-[10px] text-white/60">1hr ago</span>
+                    </div>
+                    <div class="text-right flex flex-col">
+                        <span class="text-[8px] text-white/40 uppercase">Power</span>
+                        <span class="text-xs font-black text-white/80">22.2M</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Overlaying Context Modal -->
+            <div class="absolute inset-x-0 bottom-0 p-8 flex justify-center pointer-events-none">
+                <div class="bg-[#1e293b] border-2 border-[#facc15]/40 rounded-3xl p-6 w-[450px] shadow-2xl pointer-events-auto transform translate-y-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="text-sm font-black text-white uppercase tracking-widest">Rally Targets <span class="text-blue-400">(NEW)</span></h4>
+                        <button class="text-white/20 hover:text-white" onclick="this.closest('.absolute').remove()">✕</button>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="bg-black/40 rounded-2xl p-3 border border-white/5 flex gap-4 items-center">
+                            <div class="w-24 h-16 bg-slate-800 rounded-lg overflow-hidden relative border border-white/10">
+                                <img src="https://picsum.photos/seed/citadel/100/60" class="w-full h-full object-cover">
+                                <div class="absolute inset-0 bg-red-500/20"></div>
+                            </div>
+                            <div class="flex-1">
+                                <span class="text-[8px] text-white/40 uppercase">Defensive Power</span>
+                                <div class="text-xs font-black text-white">Power: 39</div>
+                                <div class="text-[8px] text-white/60 mt-1">Scouted Troops: 2</div>
+                            </div>
+                        </div>
+                        <div class="bg-[#facc15]/5 rounded-2xl p-3 border-2 border-[#facc15]/30 flex gap-4 items-center">
+                            <div class="w-24 h-16 bg-slate-800 rounded-lg overflow-hidden relative border border-[#facc15]/30">
+                                <img src="https://picsum.photos/seed/map/100/60" class="w-full h-full object-cover">
+                                <div class="absolute inset-0 bg-blue-500/20"></div>
+                            </div>
+                            <div class="flex-1">
+                                <span class="text-[8px] text-blue-400 uppercase">Target to Route</span>
+                                <div class="text-xs font-black text-[#facc15]">Power: 30</div>
+                                <div class="text-[8px] text-white/60 mt-1">Scouted Troops: 2</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 mt-6">
+                        <button onclick="window.triggerSystemTicker('[Rally] Donated supplies to the legion! Rally Power Boosted by +15%'); this.closest('.absolute').remove()" class="bg-[#1e293b] border border-[#facc15]/30 text-white font-black py-3 rounded-xl text-[10px] uppercase tracking-widest hover:bg-[#facc15]/10">Donate Resources</button>
+                        <button onclick="window.triggerSystemTicker('[Rally] Target locked! Dispatching heavy cohorts to coordinating points...'); this.closest('.absolute').remove()" class="bg-[#facc15] text-[#0f172a] font-black py-3 rounded-xl text-[10px] uppercase tracking-widest shadow-xl hover:scale-105 transition-all">Rally Targets</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'logs') {
+        content.innerHTML = `
+            <div class="bg-black/30 border border-white/5 rounded-3xl p-6">
+                <h4 class="text-xs font-black text-[#facc15] uppercase tracking-widest mb-4">Historical Campaigns</h4>
+                <div class="space-y-4 text-xs">
+                    <div class="flex justify-between items-center border-b border-white/5 pb-2">
+                        <div class="flex flex-col">
+                            <span class="font-black text-white uppercase">VICTORY against [WOLV] Black Wolves</span>
+                            <span class="text-[8px] text-white/40">Sector 24 | Host: Lord_Vortex</span>
+                        </div>
+                        <span class="text-green-400 font-black">+48,200 Prestige</span>
+                    </div>
+                    <div class="flex justify-between items-center border-b border-white/5 pb-2">
+                        <div class="flex flex-col">
+                            <span class="font-black text-white uppercase">DEFEAT against [IRON] Iron Blood</span>
+                            <span class="text-[8px] text-white/40">Sector 12 | Host: Kraken_King</span>
+                        </div>
+                        <span class="text-rose-400 font-black">-12,500 Prestige</span>
+                    </div>
+                    <div class="flex justify-between items-center border-b border-white/5 pb-2">
+                        <div class="flex flex-col">
+                            <span class="font-black text-white uppercase">OUTPOST GAINED: Sector 244, 552</span>
+                            <span class="text-[8px] text-white/40">Constructed successfully by Elite Cohort</span>
+                        </div>
+                        <span class="text-blue-400 font-black">+15,000 Influence</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else if (tab === 'treasury') {
+        // Render vault inside content directly
+        content.innerHTML = `
+            <div id="alliance-recruit-content"></div>
+        `;
+        window.renderAllianceVault(window.DominionState.resources);
+    } else if (tab === 'settings') {
+        content.innerHTML = `
+            <div class="bg-black/30 border border-white/5 rounded-3xl p-6 max-w-2xl mx-auto space-y-6">
+                <h4 class="text-xs font-black text-[#facc15] uppercase tracking-widest border-b border-white/5 pb-2">Alliance Parameters</h4>
+                
+                <div class="flex flex-col gap-2">
+                    <label class="text-[10px] font-black text-white/40 uppercase">Recruitment Requirements</label>
+                    <div class="flex gap-4">
+                        <select class="bg-black/60 border border-white/10 rounded-xl px-4 py-2 text-xs text-white focus:outline-none flex-1">
+                            <option>Open Enrollment (Any Power)</option>
+                            <option selected>Requires Approval (Minimum 5M Power)</option>
+                            <option>Requires Approval (Minimum 10M Power)</option>
+                            <option>Closed Roster (Invite Only)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <label class="text-[10px] font-black text-white/40 uppercase">Alliance Description</label>
+                    <textarea class="bg-black/60 border border-white/10 rounded-xl p-4 text-xs text-white focus:outline-none h-24 resize-none">Rule the seas, conquer the shores. For the Empire!</textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 pt-4 border-t border-white/5">
+                    <button onclick="window.triggerSystemTicker('[Settings] Alliance parameters updated successfully!');" class="bg-blue-600 text-white font-black py-3 rounded-xl text-[10px] uppercase tracking-widest hover:bg-blue-500">Save Parameters</button>
+                    <button onclick="window.triggerSystemTicker('[System] Disband request sent. Awaiting officer quorum...');" class="bg-rose-950 border border-rose-500/30 text-rose-200 font-black py-3 rounded-xl text-[10px] uppercase tracking-widest hover:bg-rose-900">Disband Alliance</button>
+                </div>
+            </div>
+        `;
+    }
+};
+
+window.renderAllianceVault = (resources) => {
+    const content = document.getElementById('alliance-recruit-content');
+    if (!content) return;
+
+    content.innerHTML = `
+        <div class="grid grid-cols-3 gap-6 mb-8">
+            <div class="bg-black/40 p-6 rounded-3xl border border-white/5 text-center">
+                <span class="text-3xl mb-2 block">💰</span>
+                <span class="text-[10px] font-black text-white/40 uppercase">Imperial Gold</span>
+                <h4 class="text-xl font-black text-[#facc15] mt-1">${window.formatResourceAmount(resources.gold)}</h4>
+                <button onclick="window.depositToVault('gold', 1000)" class="mt-4 w-full bg-[#facc15]/10 text-[#facc15] border border-[#facc15]/30 py-2 rounded-xl text-[8px] font-black uppercase hover:bg-[#facc15] hover:text-[#0f172a] transition-all">Deposit 1k</button>
+            </div>
+            <div class="bg-black/40 p-6 rounded-3xl border border-white/5 text-center">
+                <span class="text-3xl mb-2 block">🌲</span>
+                <span class="text-[10px] font-black text-white/40 uppercase">Timber Reserve</span>
+                <h4 class="text-xl font-black text-white mt-1">${window.formatResourceAmount(resources.timber)}</h4>
+                <button onclick="window.depositToVault('timber', 5000)" class="mt-4 w-full bg-white/5 text-white/40 border border-white/10 py-2 rounded-xl text-[8px] font-black uppercase hover:bg-white/10 hover:text-white transition-all">Deposit 5k</button>
+            </div>
+            <div class="bg-black/40 p-6 rounded-3xl border border-white/5 text-center">
+                <span class="text-3xl mb-2 block">🍞</span>
+                <span class="text-[10px] font-black text-white/40 uppercase">Strategic Food</span>
+                <h4 class="text-xl font-black text-white mt-1">${window.formatResourceAmount(resources.food)}</h4>
+                <button onclick="window.depositToVault('food', 500)" class="mt-4 w-full bg-white/5 text-white/40 border border-white/10 py-2 rounded-xl text-[8px] font-black uppercase hover:bg-white/10 hover:text-white transition-all">Deposit 500</button>
+            </div>
+        </div>
+        <div class="bg-black/40 p-6 rounded-3xl border border-white/5">
+            <h4 class="text-xs font-black text-white uppercase mb-4 tracking-widest">Recent Transactions</h4>
+            <div id="vault-history" class="space-y-3 opacity-60">
+                <div class="flex justify-between items-center text-[10px] font-bold">
+                    <span class="text-white/60 uppercase">Sovereign deposited 5,000 Timber</span>
+                    <span class="text-white/20">Just now</span>
+                </div>
+            </div>
+        </div>
+    `;
+};
+
+window.depositToVault = (resource, amount) => {
+    if (!window.DominionState || !window.DominionState.resources) return;
+    
+    // Check if player has enough resources to contribute
+    if (window.DominionState.resources[resource] < amount) {
+        window.triggerSystemTicker(`[Error] Insufficient ${resource.toUpperCase()} in inventory!`);
+        return;
+    }
+    
+    // Deduct resource locally
+    window.DominionState.resources[resource] -= amount;
+    
+    // Emit to backend
+    socket.emit('vault_deposit', { resource, amount });
+    
+    // Sync HUD immediately
+    if (window.updateResourceHUD) {
+        window.updateResourceHUD(resource.toUpperCase(), window.DominionState.resources[resource]);
+    }
+    
+    // Save updated state to localStorage
+    if (window.saveGameState) {
+        window.saveGameState();
+    }
+    
+    // Re-render the treasury vault to display updated balance
+    window.renderAllianceVault(window.DominionState.resources);
+    
+    // Local tactile feedback
+    window.triggerSystemTicker(`[Vault] Successfully deposited ${amount} ${resource.toUpperCase()} to the Empire!`);
+};
+

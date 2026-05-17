@@ -18,10 +18,8 @@ router.get('/status/:allianceTag', async (req, res) => {
     }
 });
 
-// @route   POST /api/vault/deposit
-router.post('/deposit', async (req, res) => {
-    const { userId, allianceTag, amount } = req.body;
-    
+// Core function for internal use (e.g. Chat Commands)
+async function performDeposit(userId, allianceTag, amount) {
     const session = await mongoose.startSession();
     try {
         session.startTransaction();
@@ -63,15 +61,49 @@ router.post('/deposit', async (req, res) => {
 
         await vault.save({ session });
 
+        // 4. Update Weekly Contribution
+        const { AllianceContributionSummary } = require('../models/AllianceContribution');
+        const points = Math.floor(
+            ((amount.gold || 0) / 100) + 
+            ((amount.iron || 0) / 100) + 
+            ((amount.timber || 0) / 200)
+        );
+
+        if (points > 0) {
+            await AllianceContributionSummary.findOneAndUpdate(
+                { allianceTag, userId },
+                { 
+                    $inc: { 
+                        pointsThisWeek: points,
+                        "resourcesDonated.gold": amount.gold || 0,
+                        "resourcesDonated.iron": amount.iron || 0,
+                        "resourcesDonated.timber": amount.timber || 0
+                    },
+                    $set: { username: user.username }
+                },
+                { upsert: true, session }
+            );
+        }
+
         await session.commitTransaction();
         session.endSession();
 
-        res.json({ success: true, newCityResources: city.resources, vaultResources: vault.storedResources });
+        return { success: true, cityResources: city.resources, vaultResources: vault.storedResources };
     } catch (err) {
         await session.abortTransaction();
         session.endSession();
-        console.error('[Vault] Deposit Error:', err);
-        res.status(400).json({ msg: err.message });
+        return { success: false, msg: err.message };
+    }
+}
+
+// @route   POST /api/vault/deposit
+router.post('/deposit', async (req, res) => {
+    const { userId, allianceTag, amount } = req.body;
+    const result = await performDeposit(userId, allianceTag, amount);
+    if (result.success) {
+        res.json({ success: true, newCityResources: result.cityResources, vaultResources: result.vaultResources });
+    } else {
+        res.status(400).json({ msg: result.msg });
     }
 });
 
@@ -149,5 +181,5 @@ router.post('/withdraw', async (req, res) => {
     }
 });
 
-module.exports = router;
-创新
+module.exports = { router, performDeposit };
+

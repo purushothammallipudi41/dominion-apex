@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const TelemetryLogSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   source: { type: String, enum: ['CLIENT', 'SERVER'], required: true },
-  type: { type: String, enum: ['ERROR', 'METRIC'], required: true },
+  type: { type: String, enum: ['ERROR', 'METRIC', 'DISK_ALERT'], required: true },
   message: { type: String },
   stackTrace: { type: String },
   metrics: {

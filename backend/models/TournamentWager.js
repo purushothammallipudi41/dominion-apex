@@ -11,4 +11,4 @@ const TournamentWagerSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('TournamentWager', TournamentWagerSchema);
-创新
+

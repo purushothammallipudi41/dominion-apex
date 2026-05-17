@@ -11,4 +11,4 @@ const AllianceSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('Alliance', AllianceSchema);
-创新
+

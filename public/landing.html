@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dominion Apex - Pre-Registration</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; font-family: 'Inter', sans-serif; color: white; }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        .glass { background: rgba(30, 41, 59, 0.5); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .glow { box-shadow: 0 0 20px rgba(0, 242, 255, 0.3); }
+        .btn-glow:hover { box-shadow: 0 0 30px rgba(0, 242, 255, 0.5); }
+    </style>
+</head>
+<body class="overflow-x-hidden">
+
+    <!-- 1. WEB STRUCTURAL OVERLAY -->
+    <header class="fixed w-full z-50 p-6 flex justify-between items-center glass border-b border-white/5">
+        <h1 class="text-2xl font-bold font-orbitron tracking-tighter text-cyan-400">DOMINION APEX</h1>
+        <a href="#register" class="bg-cyan-500 text-slate-900 px-6 py-2 rounded-full font-bold text-sm btn-glow transition-all">JOIN THE APEX</a>
+    </header>
+
+    <main>
+        <!-- Hero Section -->
+        <section class="relative h-screen flex flex-col justify-center items-center text-center p-6 pt-24 overflow-hidden">
+            <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1614850523296-e8c041de4398?auto=format&fit=crop&q=80&w=2070')] bg-cover bg-center opacity-20"></div>
+            <div class="absolute inset-0 bg-gradient-to-b from-transparent via-[#0f172a]/80 to-[#0f172a]"></div>
+            
+            <div class="relative z-10 max-w-4xl">
+                <span class="text-cyan-400 font-bold tracking-[0.3em] text-sm mb-4 block">ALPHA REGISTRATION LIVE</span>
+                <h2 class="text-5xl md:text-7xl font-bold font-orbitron mb-6 leading-tight">CONQUER THE WORLD <br/> <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">IN REAL-TIME</span></h2>
+                <p class="text-slate-400 text-lg md:text-xl mb-10 max-w-2xl mx-auto">The ultimate hybrid of massive MMO city-building and surgical RTS troop control. Claim your territory today.</p>
+                
+                <div id="register" class="glass p-8 rounded-3xl glow max-w-lg mx-auto">
+                    <form id="leadForm" class="flex flex-col gap-4">
+                        <input type="email" id="email" placeholder="Enter your commander email" required class="bg-slate-900 border border-white/10 rounded-xl px-5 py-4 focus:outline-none focus:border-cyan-500 transition-all text-white">
+                        <button type="submit" class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold py-4 rounded-xl hover:scale-[1.02] transition-transform flex justify-center items-center gap-2">
+                            INITIALIZE ENLISTMENT <span class="text-xl">→</span>
+                        </button>
+                    </form>
+                    <p id="feedback" class="mt-4 text-sm text-cyan-400 hidden font-bold"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Milestone Progress -->
+        <section class="max-w-4xl mx-auto p-6 -mt-12 relative z-20">
+            <div class="glass p-8 rounded-3xl">
+                <div class="flex justify-between items-end mb-4">
+                    <h3 class="font-bold text-slate-300">REGISTRATION MILESTONE</h3>
+                    <span id="regCount" class="text-2xl font-bold font-orbitron text-cyan-400">42,000 / 100,000</span>
+                </div>
+                <div class="w-full bg-slate-900 h-4 rounded-full overflow-hidden border border-white/5">
+                    <div id="progressBar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-1000" style="width: 42%"></div>
+                </div>
+                <p class="mt-4 text-xs text-slate-500 text-center">REACH 50K TO UNLOCK EXCLUSIVE 'FOUNDER'S PEAK' CITY SKIN</p>
+            </div>
+        </section>
+
+        <!-- Feature Cards -->
+        <section class="max-w-6xl mx-auto p-6 py-24 grid md:grid-cols-2 gap-8">
+            <div class="glass p-10 rounded-3xl group hover:border-cyan-500/30 transition-all">
+                <div class="text-4xl mb-6">🛡️</div>
+                <h3 class="text-2xl font-bold font-orbitron mb-4">TACTICAL RTS CONTROL</h3>
+                <p class="text-slate-400 leading-relaxed">Direct your military cohorts with pixel perfection. Outmaneuver rivals with real-time flanking, kiting, and strategic abilities in a 30Hz high-frequency engine.</p>
+            </div>
+            <div class="glass p-10 rounded-3xl group hover:border-blue-500/30 transition-all">
+                <div class="text-4xl mb-6">🏗️</div>
+                <h3 class="text-2xl font-bold font-orbitron mb-4">CITY STATE EXPANSION</h3>
+                <p class="text-slate-400 leading-relaxed">Transform your base into an unstoppable metropolis. Research tech, manage resource nodes, and build alliances to dominate the persistent world map.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Success Modal -->
+    <div id="successModal" class="fixed inset-0 z-[100] flex justify-center items-center p-6 bg-slate-950/90 hidden backdrop-blur-xl">
+        <div class="glass p-12 rounded-[3rem] text-center max-w-md glow">
+            <div class="text-6xl mb-6">⚔️</div>
+            <h2 class="text-3xl font-bold font-orbitron mb-4">WELCOME COMMANDER</h2>
+            <p class="text-slate-400 mb-8">Your enlistment is verified. Save your unique alpha-testing invitation code:</p>
+            <div class="bg-cyan-500/10 border border-cyan-500/50 p-6 rounded-2xl mb-8">
+                <span id="inviteCodeDisplay" class="text-4xl font-bold font-orbitron tracking-widest text-cyan-400">ABC123</span>
+            </div>
+            <button onclick="document.getElementById('successModal').classList.add('hidden')" class="w-full bg-cyan-500 text-slate-900 font-bold py-4 rounded-xl hover:scale-105 transition-all">ENTER THE WAR ROOM</button>
+        </div>
+    </div>
+
+    <script src="landing.js"></script>
+</body>
+</html>
+

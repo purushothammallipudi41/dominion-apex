@@ -62,4 +62,4 @@ router.get('/leaderboard/:seasonId', (req, res) => {
 });
 
 module.exports = router;
-创新
+

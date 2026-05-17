@@ -5,598 +5,1089 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Dominion Apex - Tactical HUD</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        body { margin: 0; padding: 0; overflow: hidden; background-color: #0b0e14; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        canvas { display: block; }
-
-        /* HUD Overlay Container */
-        #hud-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            box-sizing: border-box;
-            padding: 15px;
-        }
-
-        /* Top Panel - Resource Management (West Game Loop) */
-        .top-panel {
-            pointer-events: auto;
-            display: flex;
-            gap: 20px;
-            background: rgba(15, 23, 42, 0.85);
-            backdrop-filter: blur(8px);
-            padding: 10px 25px;
-            border-radius: 50px;
-            border: 1px solid rgba(0, 242, 255, 0.3);
-            color: #e2e8f0;
-            font-weight: bold;
-            align-self: center;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
-        }
-        .resource-item span { color: #00f2ff; margin-right: 5px; }
-
-        /* Bottom Panel - Command & Selection (AoE Loop) */
-        .bottom-panel {
-            pointer-events: auto;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: rgba(15, 23, 42, 0.9);
-            backdrop-filter: blur(10px);
-            padding: 15px 30px;
-            border-radius: 20px 20px 0 0;
-            border-top: 2px solid #00f2ff;
-            height: 120px;
-            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.6);
-        }
-
-        /* Selection Tray */
-        #selection-tray {
-            display: flex;
-            gap: 10px;
-            min-width: 300px;
-        }
-        .unit-icon {
-            width: 50px;
-            height: 50px;
-            background: rgba(0, 242, 255, 0.1);
-            border: 1px solid #00f2ff;
-            border-radius: 8px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            color: #00f2ff;
-            font-size: 12px;
-        }
-
-        /* Action Commands */
-        .action-matrix {
-            display: flex;
-            gap: 15px;
-        }
-        .action-btn {
-            background: linear-gradient(135deg, #00f2ff, #0072ff);
-            border: none;
-            color: white;
-            padding: 10px 20px;
-            border-radius: 8px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: all 0.2s;
-            box-shadow: 0 0 10px rgba(0, 242, 255, 0.3);
-        }
-        .action-btn:hover { transform: scale(1.05); filter: brightness(1.2); }
-        .action-btn:active { transform: scale(0.95); }
-
-        /* Chat Styles */
-        #chat-container {
-            position: absolute;
-            bottom: 150px;
-            left: 20px;
-            width: 320px;
-            height: 200px;
-            background: rgba(15, 23, 42, 0.75);
-            backdrop-filter: blur(10px);
-            border-radius: 12px;
-            border: 1px solid rgba(0, 242, 255, 0.2);
-            pointer-events: auto;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-        #chat-messages {
-            flex-grow: 1;
-            padding: 10px;
-            overflow-y: auto;
-            font-size: 13px;
-            color: #cbd5e1;
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-        }
-        .msg-global { color: #00f2ff; }
-        .msg-alliance { color: #44ff44; }
-        .msg-sender { font-weight: bold; margin-right: 5px; }
-
-        #chat-controls {
-            display: flex;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            background: rgba(0, 0, 0, 0.3);
-        }
-        #chat-toggle {
-            background: transparent;
-            border: none;
-            color: #00f2ff;
-            font-size: 10px;
-            font-weight: bold;
-            padding: 10px;
-            cursor: pointer;
-            border-right: 1px solid rgba(255, 255, 255, 0.1);
-            width: 80px;
-        }
-        #chat-input {
-            flex-grow: 1;
-            background: transparent;
-            border: none;
-            color: white;
-            padding: 10px;
-            font-size: 13px;
-        }
-        #chat-input:focus { border-color: #00f2ff; outline: none; }
-
-        /* Quest Panel */
-        #quest-panel {
-            position: absolute; right: -300px; top: 80px; width: 280px; height: 400px;
-            background: rgba(15, 23, 42, 0.95); border: 1px solid #334155; border-radius: 12px;
-            padding: 20px; transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            pointer-events: auto; z-index: 1000;
-        }
-        #quest-panel.open { right: 20px; }
-        .quest-item { background: #1e293b; padding: 15px; border-radius: 8px; margin-bottom: 10px; }
-        .progress-bar { width: 100%; height: 8px; background: #0f172a; border-radius: 4px; margin: 10px 0; overflow: hidden; }
-        .progress-bar div { height: 100%; background: #00f2ff; transition: width 0.3s; }
-        .claim-btn { width: 100%; padding: 8px; border: none; border-radius: 4px; background: #44ff44; color: #0f172a; font-weight: bold; cursor: pointer; }
-        .claim-btn:disabled { background: #334155; color: #94a3b8; cursor: default; }
-        #quest-open { position: absolute; right: 20px; top: 100px; padding: 10px 20px; background: #00f2ff; color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; pointer-events: auto; }
-        #quest-close { margin-top: 10px; width: 100%; background: #ff4444; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; }
-
-        /* Mailbox */
-        #mailbox-panel {
-            position: absolute; left: -400px; top: 80px; width: 350px; height: 500px;
-            background: rgba(15, 23, 42, 0.95); border: 1px solid #00f2ff; border-radius: 12px;
-            padding: 20px; transition: left 0.3s ease-out; pointer-events: auto; z-index: 1000;
-            display: flex; flex-direction: column; gap: 15px;
-        }
-        #mailbox-panel.open { left: 20px; }
-        #mail-list { flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-        .mail-item { background: #1e293b; padding: 10px; border-radius: 6px; border-left: 3px solid #00f2ff; }
-        .mail-item.read { border-left-color: #334155; opacity: 0.7; }
-        #mail-compose { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid #334155; padding-top: 10px; }
-        #mail-compose input, #mail-compose textarea { background: #0f172a; border: 1px solid #334155; color: white; padding: 5px; border-radius: 4px; }
-        #mail-open { position: absolute; left: 20px; top: 100px; padding: 10px 20px; background: #facc15; color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; pointer-events: auto; }
-        #mail-count { background: #ff4444; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; }
-        #mail-send-btn { background: #00f2ff; color: black; border: none; padding: 8px; border-radius: 4px; font-weight: bold; cursor: pointer; }
-        #mail-close { width: 100%; background: #ff4444; color: white; border: none; padding: 5px; border-radius: 4px; cursor: pointer; }
-
-        /* Alliance Research */
-        #research-panel {
-            position: absolute; right: -400px; top: 160px; width: 300px; height: 350px;
-            background: rgba(15, 23, 42, 0.95); border: 1px solid #facc15; border-radius: 12px;
-            padding: 20px; transition: right 0.3s ease-out; pointer-events: auto; z-index: 1000;
-        }
-        #research-panel.open { right: 20px; }
-        .progress-container { width: 100%; height: 20px; background: #0f172a; border-radius: 10px; overflow: hidden; margin: 15px 0; }
-        #research-progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #facc15, #fb923c); transition: width 0.5s ease; }
-        #research-open { position: absolute; right: 20px; top: 160px; padding: 10px 20px; background: #fb923c; color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; pointer-events: auto; }
-        .contribution-controls button { width: 100%; margin-top: 10px; background: #1e293b; color: #facc15; border: 1px solid #facc15; padding: 10px; border-radius: 6px; cursor: pointer; }
-        #research-close { width: 100%; margin-top: 20px; background: #ff4444; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; }
-
-        /* Kingdom Chronicle */
-        #chronicle-panel {
-            position: absolute; left: 50%; top: -600px; transform: translateX(-50%); width: 600px; height: 500px;
-            background: rgba(15, 23, 42, 0.98); border: 2px solid #6366f1; border-radius: 0 0 24px 24px;
-            padding: 25px; transition: top 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-            pointer-events: auto; z-index: 7000; box-shadow: 0 10px 40px rgba(0,0,0,0.8);
-            display: flex; flex-direction: column;
-        }
-        #chronicle-panel.open { top: 0; }
-        #chronicle-list { flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 10px; }
-        .chronicle-entry { background: rgba(30, 41, 59, 0.5); padding: 15px; border-radius: 12px; border-left: 4px solid #6366f1; display: flex; align-items: center; gap: 15px; animation: slideIn 0.3s ease-out; }
-        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
-        .chronicle-icon { font-size: 24px; min-width: 40px; text-align: center; }
-
-        /* Mobile Optimization */
-        @media screen and (max-width: 768px) {
-            .top-panel { height: 40px; font-size: 10px; padding: 5px; gap: 10px; border-radius: 10px; align-self: flex-start; width: 100%; box-sizing: border-box; overflow-x: auto; }
-            .bottom-panel { height: auto; padding: 10px; flex-direction: column; gap: 10px; }
-            .action-matrix { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-            .action-btn { padding: 15px 5px; font-size: 11px; }
-            #selection-tray { min-width: 100%; overflow-x: auto; height: 60px; }
-        }
-    </style>
-</head>
-<body>
-
-        <!-- LiveOps Event Marquee -->
-        <div id="ActiveEventBanner" style="display:none; position:absolute; top:10px; left:50%; transform:translateX(-50%); background:linear-gradient(90deg, rgba(234,179,8,0.1), rgba(234,179,8,0.8), rgba(234,179,8,0.1)); border:1px solid #facc15; border-radius:30px; padding:5px 30px; color:#facc15; font-weight:bold; font-size:14px; text-transform:uppercase; z-index:10000; box-shadow:0 0 20px rgba(234,179,8,0.5); pointer-events:none;">
-            <span id="event-marquee-text">⚡ EVENT ACTIVE: 2x Timber Harvesting for 14h:22m</span>
-        </div>
-    <div id="hud-overlay">
-        <!-- Top Resource Panel -->
-        <div class="top-panel" id="resource-panel">
-            <div class="resource-item"><span data-i18n="wood">TIMBER:</span> <span id="timber-val">0</span></div>
-            <div class="resource-item"><span data-i18n="gold">GOLD:</span> <span id="gold-val">0</span></div>
-            <div class="resource-item"><span data-i18n="food">FOOD:</span> <span id="food-val">0</span></div>
-            <div class="resource-item"><span data-i18n="elo">ELO:</span> <span id="elo-val">1200</span></div>
-            <div class="resource-item"><button id="match-btn" style="background: #00f2ff; color: black; border: none; padding: 5px 10px; border-radius: 4px; font-weight: bold; cursor: pointer;" data-i18n="find_match">FIND MATCH</button></div>
-            <div class="resource-item"><button id="share-btn" onclick="window.shareBaseLayout()" style="background: #facc15; color: black; border: none; padding: 5px 10px; border-radius: 4px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 5px;">📸 SHARE LAYOUT</button></div>
-            <div id="battery-status" class="resource-item" style="display:none; font-size: 18px; cursor: help;">🔋</div>
-        </div>
-
-        <!-- Chat Box Overlay -->
-        <div id="chat-container">
-            <div id="voice-hud" style="background:rgba(0,0,0,0.5); padding:5px 10px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,242,255,0.2);">
-                <span id="mic-status" style="font-size:10px; color:#00f2ff; font-weight:bold;">🎤 Active Proximity Voice</span>
-                <button onclick="toggleMic()" style="background:#1e293b; border:1px solid #00f2ff; color:white; border-radius:4px; cursor:pointer; font-size:10px; padding:2px 5px;">MUTE</button>
-            </div>
-            <div id="chat-messages"></div>
-            <div id="chat-controls">
-                <button id="chat-toggle">GLOBAL</button>
-                <input type="text" id="chat-input" placeholder="Enter message..." maxlength="150">
-            </div>
-        </div>
-
-        <!-- Quest Panel Overlay -->
-        <div id="quest-panel">
-            <h3>DAILY QUESTS</h3>
-            <div id="quest-list">
-                <div class="quest-item">
-                    <span>Train 10 Units</span>
-                    <div class="progress-bar"><div id="q-units-bar" style="width: 0%"></div></div>
-                    <button class="claim-btn" onclick="claimQuest('TRAIN_10')">CLAIM 200g</button>
-                </div>
-            </div>
-            <button id="quest-close">CLOSE</button>
-        </div>
-        <button id="quest-open">QUESTS</button>
-
-        <!-- Mailbox Overlay -->
-        <div id="mailbox-panel">
-            <h3>DIPLOMATIC INBOX</h3>
-            <div id="mail-list"></div>
-            <div id="mail-compose">
-                <input type="text" id="mail-to" placeholder="To: Username">
-                <input type="text" id="mail-subject" placeholder="Subject">
-                <textarea id="mail-body" placeholder="Message..."></textarea>
-                <button id="mail-send-btn">SEND MAIL</button>
-            </div>
-            <button id="mail-close">CLOSE</button>
-        </div>
-        <button id="mail-open">MAIL <span id="mail-count" style="display:none">!</span></button>
-
-        <!-- Alliance Research Overlay -->
-        <div id="research-panel">
-            <h3>ALLIANCE RESEARCH</h3>
-            <div id="active-tech">Currently Researching: <span id="tech-name">HARDENED_WALLS</span></div>
-            <div class="progress-container">
-                <div id="research-progress-bar"></div>
-            </div>
-            <div class="contribution-controls">
-                <button id="contribute-gold">CONTRIBUTE 500 GOLD</button>
-            </div>
-            <button id="research-close">CLOSE</button>
-        </div>
-        <button id="research-open">TECH TREE</button>
-
-        <!-- Anti-Bot CAPTCHA Modal -->
-        <div id="captcha-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:20000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto;">
-            <h2 style="color:#ff4444; margin-bottom:20px;">SECURITY CHALLENGE: BOT DETECTION</h2>
-            <p style="margin-bottom:30px; text-align:center;">Click the moving target below to verify you are a human commander.<br>Failure will result in a 24-hour account suspension.</p>
-            <div id="captcha-container" style="position:relative; width:300px; height:300px; background:#1e293b; border:2px solid #00f2ff; border-radius:12px; cursor:crosshair;" onclick="failCaptcha()">
-                <div id="captcha-target" style="position:absolute; width:40px; height:40px; background:#00f2ff; border-radius:50%; box-shadow:0 0 15px #00f2ff; cursor:pointer;" onclick="event.stopPropagation(); solveCaptcha()"></div>
-            </div>
-        </div>
-
-        <!-- Rally Control Panel (Tailwind) -->
-        <div id="rally-panel" class="fixed left-1/2 -translate-x-1/2 bottom-[-400px] w-[400px] bg-slate-900/95 border-t-2 border-cyan-400 p-6 rounded-t-3xl backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[5000] shadow-2xl">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="text-cyan-400 font-bold text-xl tracking-wider">RALLY COMMAND</h3>
-                <span id="target-coords" class="text-slate-400 text-xs font-mono">Target: (0,0)</span>
-            </div>
-            
-            <div class="space-y-4">
-                <div class="space-y-1">
-                    <div class="flex justify-between text-xs text-slate-300"><span>INFANTRY</span><span id="inf-val">50</span></div>
-                    <input type="range" id="inf-slider" min="0" max="100" value="50" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400" oninput="document.getElementById('inf-val').innerText = this.value">
-                </div>
-                <div class="space-y-1">
-                    <div class="flex justify-between text-xs text-slate-300"><span>CAVALRY</span><span id="cav-val">20</span></div>
-                    <input type="range" id="cav-slider" min="0" max="100" value="20" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400" oninput="document.getElementById('cav-val').innerText = this.value">
-                </div>
-                <div class="space-y-1">
-                    <div class="flex justify-between text-xs text-slate-300"><span>ARCHERS</span><span id="arc-val">30</span></div>
-                    <input type="range" id="arc-slider" min="0" max="100" value="30" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400" oninput="document.getElementById('arc-val').innerText = this.value">
-                </div>
-            </div>
-
-            <div class="mt-6 pt-4 border-t border-slate-800 flex justify-between items-center">
-                <div class="text-xs">
-                    <div class="text-slate-500">EST. ARRIVAL</div>
-                    <div class="text-white font-bold">120 SECONDS</div>
-                </div>
-                <div class="flex gap-2">
-                    <button onclick="closeRally()" class="px-4 py-2 text-slate-400 hover:text-white text-sm font-bold">CANCEL</button>
-                    <button onclick="submitRally()" class="px-6 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-900 rounded-lg font-bold shadow-lg shadow-cyan-500/20 transition-all">LAUNCH</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Bottom Command Dashboard -->
-        <div class="bottom-panel">
-            <div id="selection-tray">
-                <!-- Unit icons injected here -->
-            </div>
-            
-            <div class="action-matrix">
-                <div id="tutorial-actions" style="display:flex; gap:10px;">
-                    <button id="tutorial-place-btn" class="action-btn" style="background:#059669;" onclick="tutorialPlaceBuilding()" data-i18n="place_lumber_mill">PLACE LUMBER MILL (STEP 0)</button>
-                </div>
-                <button class="action-btn" onclick="window.socket.emit('train_unit', { type: 'INFANTRY' })" data-i18n="train_infantry">TRAIN INFANTRY (50g)</button>
-                <button class="action-btn" onclick="window.socket.emit('train_unit', { type: 'ARCHER' })" data-i18n="train_archer">TRAIN ARCHER (100g)</button>
-                <button class="action-btn" onclick="window.socket.emit('train_unit', { type: 'CAVALRY' })" data-i18n="train_cavalry">TRAIN CAVALRY (200g)</button>
-            </div>
-        </div>
-        <!-- Auction House Overlay -->
-        <div id="auction-panel" class="absolute left-[-450px] top-20 w-[400px] h-[550px] bg-slate-900/95 border-r-2 border-yellow-400 p-6 rounded-r-3xl backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[5000]">
-            <h3 class="text-yellow-400 font-bold text-xl mb-4" data-i18n="global_auction_house">GLOBAL AUCTION HOUSE</h3>
-            <div id="auction-list" class="space-y-3 overflow-y-auto h-[400px]"></div>
-            <button id="auction-close" class="mt-4 w-full bg-red-500 text-white p-2 rounded">CLOSE</button>
-        </div>
-        <button id="auction-open" class="absolute left-5 top-40 bg-yellow-400 text-black p-2 rounded font-bold pointer-events-auto shadow-lg hover:scale-105 transition-transform">MARKET</button>
-
-        
-        
-        <!-- Referral Dashboard Overlay -->
-        <div id="referral-panel" style="position:absolute; right:-450px; top:120px; width:400px; background:rgba(15,23,42,0.95); border-l:2px solid #a855f7; padding:20px; border-radius:20px 0 0 20px; backdrop-filter:blur(10px); transition:all 0.5s; z-index:5000; pointer-events:auto;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                <h3 style="color:#a855f7; font-weight:bold; margin:0; font-size:20px;">INVITE FRIENDS</h3>
-                <button onclick="document.getElementById('referral-panel').style.right='-450px'" style="background:transparent; border:none; color:white; font-size:20px; cursor:pointer;">&times;</button>
-            </div>
-            
-            <div style="background:#1e293b; padding:15px; border-radius:8px; text-align:center; margin-bottom:20px;">
-                <span style="color:#cbd5e1; font-size:12px;">YOUR UNIQUE REFERRAL CODE:</span>
-                <div id="ref-code-display" style="color:#00f2ff; font-weight:bold; font-size:24px; font-family:monospace; margin-top:5px; letter-spacing:2px;">LOADING...</div>
-                <button onclick="copyReferralCode()" style="margin-top:10px; background:#a855f7; color:white; border:none; padding:5px 15px; border-radius:4px; font-weight:bold; cursor:pointer;">COPY CODE</button>
-            </div>
-
-            <h4 style="color:white; margin-bottom:10px; font-size:14px;">MILESTONE REWARDS</h4>
-            <div style="background:#0f172a; padding:10px; border-radius:8px; margin-bottom:20px;">
-                <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-size:12px;">
-                    <span style="color:#cbd5e1;">1. Recruit hits Town Hall 5</span>
-                    <span style="color:#facc15; font-weight:bold;">1000 GOLD</span>
-                </div>
-                <div style="display:flex; justify-content:space-between; font-size:12px;">
-                    <span style="color:#cbd5e1;">2. Recruit reaches 1250 ELO</span>
-                    <span style="color:#00f2ff; font-weight:bold;">VETERAN SKIN</span>
-                </div>
-            </div>
-
-            <h4 style="color:white; margin-bottom:10px; font-size:14px;">YOUR RECRUITS</h4>
-            <div id="referral-list" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
-                <!-- List injected here -->
-            </div>
-        </div>
-        <button id="referral-open" onclick="window.fetchReferralData(); document.getElementById('referral-panel').style.right='0px'" style="position:absolute; right:20px; top:190px; background:#a855f7; color:white; border:none; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto; z-index:4000;">INVITE FRIENDS</button>
-
-        
-        <!-- Alliance Bank Overlay -->
-        <div id="alliance-bank-panel" style="position:absolute; right:-450px; top:120px; width:400px; background:rgba(15,23,42,0.95); border-l:2px solid #eab308; padding:20px; border-radius:20px 0 0 20px; backdrop-filter:blur(10px); transition:all 0.5s; z-index:5000; pointer-events:auto;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                <h3 style="color:#eab308; font-weight:bold; margin:0; font-size:20px;">ALLIANCE VAULT</h3>
-                <button onclick="document.getElementById('alliance-bank-panel').style.right='-450px'" style="background:transparent; border:none; color:white; font-size:20px; cursor:pointer;">&times;</button>
-            </div>
-            
-            <div style="background:#1e293b; padding:15px; border-radius:8px; text-align:center; margin-bottom:15px;">
-                <span style="color:#cbd5e1; font-size:12px;">VAULT RESERVES:</span>
-                <div style="display:flex; justify-content:space-around; margin-top:10px;">
-                    <div><span style="color:#a1a1aa; font-size:12px;">TIMBER</span><br><span id="vault-timber" style="color:white; font-weight:bold;">0</span></div>
-                    <div><span style="color:#facc15; font-size:12px;">GOLD</span><br><span id="vault-gold" style="color:white; font-weight:bold;">0</span></div>
-                    <div><span style="color:#ef4444; font-size:12px;">FOOD</span><br><span id="vault-food" style="color:white; font-weight:bold;">0</span></div>
-                </div>
-            </div>
-
-            <div style="display:flex; gap:10px; margin-bottom:15px;">
-                <button onclick="window.depositVault()" style="flex:1; background:#22c55e; color:white; border:none; padding:8px; border-radius:4px; font-weight:bold; cursor:pointer;">DEPOSIT 100 GOLD</button>
-                <button onclick="window.withdrawVault()" style="flex:1; background:#ef4444; color:white; border:none; padding:8px; border-radius:4px; font-weight:bold; cursor:pointer;">WITHDRAW 100 GOLD</button>
-            </div>
-
-            <h4 style="color:white; margin-bottom:10px; font-size:14px;">TRANSACTION LEDGER</h4>
-            <div id="vault-ledger" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; font-size:12px;">
-                <!-- List injected here -->
-            </div>
-        </div>
-        <button id="vault-open" onclick="window.fetchVault(); document.getElementById('alliance-bank-panel').style.right='0px'" style="position:absolute; right:20px; top:240px; background:#eab308; color:black; border:none; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto; z-index:4000;">🏛️ ALLIANCE VAULT</button>
-
-        <!-- Audio Mixer Overlay -->
-        <div id="AudioMixerModal" style="display:none; position:absolute; right:20px; top:280px; width:300px; background:rgba(15,23,42,0.95); border:1px solid #00f2ff; border-radius:12px; padding:20px; z-index:5000; pointer-events:auto;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                <h3 style="color:#00f2ff; font-weight:bold; margin:0;">AUDIO MIXER</h3>
-                <button onclick="document.getElementById('AudioMixerModal').style.display='none'" style="background:transparent; border:none; color:white; font-size:16px; cursor:pointer;">&times;</button>
-            </div>
-            
-            <div style="margin-bottom:15px;">
-                <div style="display:flex; justify-content:space-between; color:white; font-size:12px; margin-bottom:5px;">
-                    <span>MASTER</span>
-                    <span id="lbl-master">100%</span>
-                </div>
-                <input type="range" id="sliderMaster" min="0" max="1" step="0.05" value="1" style="width:100%; accent-color:#00f2ff;">
-            </div>
-
-            <div style="margin-bottom:15px;">
-                <div style="display:flex; justify-content:space-between; color:white; font-size:12px; margin-bottom:5px;">
-                    <span>MUSIC</span>
-                    <span id="lbl-music">50%</span>
-                </div>
-                <input type="range" id="sliderMusic" min="0" max="1" step="0.05" value="0.5" style="width:100%; accent-color:#00f2ff;">
-            </div>
-
-            <div style="margin-bottom:15px;">
-                <div style="display:flex; justify-content:space-between; color:white; font-size:12px; margin-bottom:5px;">
-                    <span>SFX</span>
-                    <span id="lbl-sfx">100%</span>
-                </div>
-                <input type="range" id="sliderSFX" min="0" max="1" step="0.05" value="1" style="width:100%; accent-color:#00f2ff;">
-            </div>
-        </div>
-        <button onclick="document.getElementById('AudioMixerModal').style.display='block'" style="position:absolute; right:20px; top:230px; background:#1e293b; color:#00f2ff; border:1px solid #00f2ff; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto; z-index:4000;">AUDIO MIXER</button>
-
-        <!-- Support Centre Overlay -->
-        <div id="support-panel" class="absolute right-[-450px] top-20 w-[400px] bg-slate-900/95 border-l-2 border-emerald-400 p-6 rounded-l-3xl backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[5000] shadow-2xl">
-            <h3 class="text-emerald-400 font-bold text-xl mb-4" data-i18n="support_centre">SUPPORT CENTRE</h3>
-            <div class="space-y-4">
-                <select id="support-category" class="w-full bg-slate-800 text-white p-2 rounded border border-slate-700">
-                    <option value="BUG">Bug Report</option>
-                    <option value="EXPLOIT">Report Exploit/Cheat</option>
-                    <option value="BILLING">Billing Issue</option>
-                    <option value="FEEDBACK">General Feedback</option>
-                </select>
-                <input type="text" id="support-subject" placeholder="Subject..." class="w-full bg-slate-800 text-white p-2 rounded border border-slate-700">
-                <textarea id="support-message" placeholder="Describe your issue..." class="w-full bg-slate-800 text-white p-2 rounded border border-slate-700 h-32"></textarea>
-                
-                <div class="flex gap-2">
-                    <button onclick="closeSupport()" class="w-1/3 bg-slate-700 text-white p-2 rounded hover:bg-slate-600">CANCEL</button>
-                    <button onclick="submitSupportTicket()" class="w-2/3 bg-emerald-500 text-slate-900 font-bold p-2 rounded hover:bg-emerald-400">SUBMIT TICKET</button>
-                </div>
-            </div>
-            
-            <!-- Toast Container -->
-            <div id="support-toast" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 bg-emerald-500 text-slate-900 px-4 py-2 rounded font-bold shadow-lg whitespace-nowrap">
-                Ticket Received!
-            </div>
-        </div>
-        <button id="support-open" class="absolute right-5 top-40 bg-emerald-500 text-slate-900 px-4 py-2 rounded-full font-bold pointer-events-auto shadow-lg hover:scale-105 transition-transform">?</button>
-
-        <!-- Notification Drawer -->
-        <div id="notification-drawer" class="absolute right-[-400px] top-0 w-[350px] h-full bg-slate-900/95 border-l-2 border-indigo-500 p-6 backdrop-blur-xl transition-all duration-500 pointer-events-auto z-[6000] shadow-2xl flex flex-col">
-            <div class="flex justify-between items-center mb-6">
-                <h3 class="text-indigo-400 font-bold text-2xl tracking-wider" data-i18n="announcements">ANNOUNCEMENTS</h3>
-                <button onclick="closeNotifications()" class="text-slate-400 hover:text-white font-bold text-xl">&times;</button>
-            </div>
-            <div class="flex gap-2 mb-4 border-b border-slate-700 pb-2">
-                <button class="text-xs font-bold text-indigo-400 bg-slate-800 px-2 py-1 rounded">ALL</button>
-                <button class="text-xs font-bold text-slate-400 hover:text-indigo-400 px-2 py-1">PATCH NOTES</button>
-                <button class="text-xs font-bold text-slate-400 hover:text-indigo-400 px-2 py-1">EVENTS</button>
-            </div>
-            <div id="notification-list" class="flex-grow overflow-y-auto space-y-4">
-                <!-- Announcements injected here -->
-            </div>
-        </div>
-        <!-- IAP Processing Overlay -->
-        <div id="iap-processing-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:30000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto; backdrop-filter:blur(5px);">
-            <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-yellow-400 mb-6"></div>
-            <h2 class="text-yellow-400 font-bold text-2xl mb-2">Processing Transaction...</h2>
-            <p class="text-slate-400 text-sm">Do not close the app or disconnect.</p>
-        </div>
-
-        <!-- Connection Reconnection Overlay -->
-        <div id="ConnectionOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.9); z-index:40000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto; backdrop-filter:blur(10px);">
-            <div class="relative w-24 h-24 mb-6">
-                <div class="absolute inset-0 border-4 border-cyan-500/20 rounded-full"></div>
-                <div class="absolute inset-0 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
-            </div>
-            <h2 class="text-cyan-400 font-bold text-2xl mb-2">⚠️ Connection Lost</h2>
-            <p class="text-slate-400 text-sm animate-pulse">Attempting to rejoin battle arena...</p>
-            <p id="reconnect-timer" class="text-xs text-slate-500 mt-4">Retrying in 5s</p>
-        </div>
-
-        <!-- Alliance Invite Modal -->
-        <div id="alliance-invite-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.8); z-index:50000; flex-direction:column; justify-content:center; align-items:center; color:white; pointer-events:auto; backdrop-filter:blur(5px);">
-            <div class="bg-slate-900 border border-emerald-500/30 p-10 rounded-2xl text-center shadow-2xl max-w-md">
-                <div class="text-emerald-400 text-5xl mb-6">🛡️</div>
-                <h2 class="text-white font-bold text-2xl mb-2">Alliance Invitation</h2>
-                <p id="invite-text" class="text-slate-400 text-sm mb-8">You have been invited to join the Alliance [TAG]. Accept Invite?</p>
-                <div class="flex gap-4">
-                    <button onclick="document.getElementById('alliance-invite-modal').style.display='none'" class="flex-grow py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-700">DECLINE</button>
-                    <button id="accept-invite-btn" class="flex-grow py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/20 hover:scale-105 transition-transform">ACCEPT</button>
-                </div>
-            </div>
-        </div>
-
-        <button id="notification-open" class="absolute right-5 top-5 bg-indigo-500 text-white p-2 rounded-full font-bold pointer-events-auto shadow-lg hover:scale-105 transition-transform z-[5000]">🔔</button>
-
-        <!-- Kingdom Chronicle Overlay -->
-        <div id="chronicle-panel">
-            <div class="flex justify-between items-center mb-6">
-                <div>
-                    <h3 class="text-indigo-400 font-bold text-2xl tracking-tighter uppercase">Kingdom Chronicle</h3>
-                    <p class="text-[10px] text-slate-500 tracking-[0.3em]">Historical Archive of the Apex Realm</p>
-                </div>
-                <button onclick="document.getElementById('chronicle-panel').classList.remove('open')" class="text-slate-400 hover:text-white font-bold text-xl">&times;</button>
-            </div>
-            
-            <div class="flex gap-4 mb-4">
-                <input type="text" id="chronicle-search" placeholder="Search by Alliance Tag..." class="flex-grow bg-slate-800 border border-slate-700 text-xs p-2 rounded-lg" oninput="fetchChronicle()">
-                <select id="chronicle-filter" class="bg-slate-800 border border-slate-700 text-xs p-2 rounded-lg" onchange="fetchChronicle()">
-                    <option value="">ALL EVENTS</option>
-                    <option value="BASE_RAID">RAIDS</option>
-                    <option value="STRUCTURE_DESTROYED">DESTRUCTION</option>
-                    <option value="LARGE_TRADE">TRADE</option>
-                </select>
-            </div>
-
-            <div id="chronicle-list">
-                <!-- Logs injected here -->
-            </div>
-        </div>
-        <button onclick="document.getElementById('chronicle-panel').classList.toggle('open'); fetchChronicle();" class="absolute left-1/2 -translate-x-1/2 top-[60px] bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold px-4 py-1 rounded-full shadow-lg transition-all border border-indigo-400/30 pointer-events-auto z-[4000]">📜 VIEW CHRONICLE</button>
-
-    </div>
-
-    <div id="mobilePreloader" style="position:fixed; top:0; left:0; width:100%; height:100%; background:#0b0e14; z-index:9999; display:flex; flex-direction:column; align-items:center; justify-content:center; transition: opacity 0.8s ease-out;">
-        <div class="mb-8 relative">
-            <div class="w-32 h-32 border-4 border-cyan-500/10 rounded-full"></div>
-            <div class="absolute inset-0 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
-            <div class="absolute inset-0 flex items-center justify-center text-cyan-400 font-bold text-xl" id="preloadPercent">0%</div>
-        </div>
-        <h1 class="text-white font-bold text-3xl tracking-widest uppercase mb-2">Dominion Apex</h1>
-        <p class="text-slate-500 text-xs tracking-[0.4em] uppercase mb-12">Synchronizing Tactical Assets</p>
-        
-        <div class="w-64 h-1.5 bg-slate-800 rounded-full overflow-hidden mb-4">
-            <div id="preloadProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 transition-all duration-300" style="width: 0%"></div>
-        </div>
-        <p id="preloadCounter" class="text-cyan-500/60 font-mono text-[10px]">Loading Assets... (0/0)</p>
-    </div>
-
-    <canvas id="gameCanvas"></canvas>
-    
+    <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.X.X/dist/protobuf.min.js"></script>
+    <link rel="stylesheet" href="/index.css">
     <script src="/socket.io/socket.io.js"></script>
-    <script src="audioEngine.js"></script>
-    <script src="game.js"></script>
-    <script>
-        window.addEventListener('click', () => {
-            if (typeof triggerUiTap === 'function') triggerUiTap();
-            if (audioEngine.ctx.state === 'suspended') {
-                audioEngine.ctx.resume();
-                audioEngine.loadAssets().then(() => {
-                    audioEngine.playBackgroundMusic('ambient_town');
-                });
-            }
-        }, { once: true });
-    </script>
+</head>
+<body class="bg-[#0f172a] text-slate-200 font-['Outfit'] select-none overflow-hidden">
 
-    <!-- Language Switcher -->
-    <div style="position: absolute; bottom: 20px; left: 20px; z-index: 10000; display: flex; gap: 5px;">
-        <button onclick="window.switchLanguage('en')" style="background:#1e293b; color:white; border:1px solid #00f2ff; padding:5px 10px; border-radius:4px; cursor:pointer;">EN</button>
-        <button onclick="window.switchLanguage('es')" style="background:#1e293b; color:white; border:1px solid #00f2ff; padding:5px 10px; border-radius:4px; cursor:pointer;">ES</button>
-        <button onclick="window.switchLanguage('zh')" style="background:#1e293b; color:white; border:1px solid #00f2ff; padding:5px 10px; border-radius:4px; cursor:pointer;">中文</button>
+    <canvas id="gameCanvas" class="fixed inset-0 w-full h-full"></canvas>
+
+    <!-- MAIN HUD OVERLAY -->
+    <div id="hud-overlay" class="fixed inset-0 pointer-events-none p-4 flex flex-col justify-between">
+        
+        <!-- TOP REGION -->
+        <div class="flex justify-between items-start">
+            <!-- Profile Info (Top-Left) -->
+            <div class="pointer-events-auto flex items-center gap-3 cursor-pointer group" onclick="document.getElementById('commander-panel').classList.remove('hidden')">
+                <div class="relative group-hover:scale-105 transition-transform">
+                    <div class="w-16 h-16 rounded-full border-4 border-[#facc15] bg-[#1e293b] overflow-hidden shadow-[0_0_20px_rgba(250,204,21,0.3)]">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Dominion" alt="Avatar" class="w-full h-full object-cover">
+                    </div>
+                    <div class="absolute -bottom-2 -right-2 bg-[#facc15] text-[#0f172a] font-black px-2 py-0.5 rounded-md text-[10px] border-2 border-[#1e293b]">LVL 30</div>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-xs font-black text-[#facc15] uppercase tracking-tighter group-hover:text-white transition-colors">Imperial Commander</span>
+                    <div class="flex gap-1 mt-1">
+                        <span class="bg-[#facc15]/20 text-[#facc15] px-2 py-0.5 rounded text-[8px] font-bold border border-[#facc15]/30">VIP 40</span>
+                        <span class="bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded text-[8px] font-bold border border-blue-400/30">ELITE 19</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Ticker (Top-Center) -->
+            <div class="flex-1 max-w-[40%] mx-4 mt-2">
+                <div class="bg-black/60 backdrop-blur-md border border-white/10 rounded-full py-1 px-4 overflow-hidden relative h-6 flex items-center">
+                    <div id="system-ticker" class="text-[10px] font-medium whitespace-nowrap text-white/80 w-full text-center">
+                        [System] <span class="text-[#facc15]">XLorelieX</span> has executed a double reward mission.
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1"></div>
+        </div>
+
+        <!-- MIDDLE REGION -->
+        <div class="flex justify-between items-center flex-1 py-8">
+            <!-- Left Side Resource Stack & Shield -->
+            <div class="flex flex-col gap-6 pointer-events-auto">
+                <div class="flex flex-col gap-2 bg-black/30 backdrop-blur-sm p-3 rounded-2xl border border-white/5">
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl">🪓</span>
+                        <span id="timber-val" class="text-xs font-black text-white">46.8m</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl">⛏️</span>
+                        <span id="iron-val" class="text-xs font-black text-white">45.3m</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl">🌾</span>
+                        <span id="food-val" class="text-xs font-black text-white">37.0m</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl">💰</span>
+                        <span id="gold-val" class="text-xs font-black text-white">14.3b</span>
+                    </div>
+                </div>
+                
+                <div class="flex items-end gap-2">
+                    <button class="w-16 h-16 bg-[#3d2b1f] border-2 border-[#facc15] rounded-xl flex flex-col items-center justify-center shadow-2xl group transition-all hover:scale-105 active:scale-95" onclick="window.showMaintenance('SHIELD')">
+                        <span class="text-2xl text-[#facc15] group-hover:animate-pulse">🛡️</span>
+                        <span class="text-[8px] font-black text-[#facc15] mt-1 uppercase">No Shield</span>
+                    </button>
+                    
+                    <button class="w-12 h-12 bg-[#3d2b1f] border-2 border-[#facc15] rounded-xl flex flex-col items-center justify-center shadow-2xl group transition-all hover:scale-105 active:scale-95" onclick="document.getElementById('chat-panel').classList.toggle('hidden')">
+                        <span class="text-xl text-[#facc15] group-hover:animate-bounce">💬</span>
+                        <span class="text-[6px] font-black text-[#facc15] mt-0.5 uppercase">Chat</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Side Action Drawer -->
+            <div id="action-drawer" class="flex flex-col gap-3 pointer-events-auto items-end pr-2">
+                <!-- Action items will be injected here -->
+            </div>
+        </div>
+
+        <!-- BOTTOM REGION -->
+        <div class="flex justify-between items-end gap-4">
+            <div class="pointer-events-auto flex items-end gap-3 pb-2">
+                <!-- Mini Map (Bottom-Left) -->
+                <div class="w-24 h-24 rounded-full border-4 border-[#3d2b1f] bg-[#0f172a] shadow-2xl relative overflow-hidden group cursor-pointer hover:border-[#facc15] transition-all">
+                    <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/black-linen-2.png')] opacity-30"></div>
+                    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full flex items-center justify-center opacity-40">
+                        <span class="text-white text-xs font-black rotate-[-45deg]">NORTH</span>
+                    </div>
+                    <div class="absolute bottom-2 left-1/2 -translate-x-1/2 text-[8px] font-black text-[#facc15]">S:210, X:244, Y:552</div>
+                </div>
+
+                <!-- View Toggle Button -->
+                <button id="view-toggle-btn" class="w-16 h-16 bg-black/60 backdrop-blur-md border-4 border-[#facc15] rounded-full flex items-center justify-center text-3xl shadow-[0_0_30px_rgba(250,204,21,0.4)] hover:scale-110 transition-all active:scale-95 group" onclick="window.toggleViewMode()">
+                    <span id="view-toggle-icon" class="group-hover:rotate-12 transition-transform">🏰</span>
+                </button>
+
+                <!-- Hammer Build Button -->
+                <button id="hammer-build-btn" class="w-16 h-16 bg-black/60 backdrop-blur-md border-4 border-[#facc15] rounded-full flex flex-col items-center justify-center shadow-[0_0_30px_rgba(250,204,21,0.4)] hover:scale-110 transition-all active:scale-95 group relative hidden" onclick="window.toggleBuildPanel()">
+                    <span class="text-2xl group-hover:rotate-12 transition-transform">🔨</span>
+                    <span class="absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#1e293b] animate-bounce">3</span>
+                </button>
+            </div>
+
+            <!-- Circular Action Row (Bottom-Center) - Now Togglable -->
+            <div id="main-action-bar" class="flex gap-4 items-center bg-[#1e293b]/90 border-2 border-[#facc15]/30 p-3 rounded-3xl backdrop-blur-xl shadow-2xl pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <button class="relative flex flex-col items-center group" onclick="window.openImperialModule('directory-panel')">
+                        <div class="w-12 h-12 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center text-xl shadow-inner group-hover:bg-white/10 transition-all">☰</div>
+                        <span class="text-[8px] font-black text-white/40 mt-1 uppercase">More</span>
+                    </button>
+                    
+                    <button class="relative flex flex-col items-center group" onclick="window.openImperialModule('items-panel')">
+                        <div class="w-12 h-12 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center text-xl shadow-inner group-hover:bg-white/10 transition-all">📦</div>
+                        <span class="text-[8px] font-black text-white/40 mt-1 uppercase">Items</span>
+                    </button>
+
+                    <button class="relative flex flex-col items-center group" onclick="window.openImperialModule('quests-panel')">
+                        <div class="w-12 h-12 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center text-xl shadow-inner group-hover:bg-white/10 transition-all">📜</div>
+                        <span class="text-[8px] font-black text-white/40 mt-1 uppercase">Quest</span>
+                    </button>
+                </div>
+
+                <div class="w-px h-10 bg-white/10"></div>
+
+                <div class="flex items-center gap-6 px-2">
+                    <button class="relative flex flex-col items-center group" onclick="window.openImperialModule('alliance-panel')">
+                        <div class="w-14 h-14 rounded-full border-2 border-[#facc15] bg-[#3d2b1f] flex items-center justify-center text-xl shadow-inner group-hover:bg-[#4d3b2f] transition-all">🤝</div>
+                        <span class="text-[10px] font-black text-[#facc15] mt-1 uppercase">Alliance</span>
+                        <span class="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#1e293b]">10</span>
+                    </button>
+
+                    <button class="relative flex flex-col items-center group" onclick="window.openImperialModule('mail-panel')">
+                        <div class="w-14 h-14 rounded-full border-2 border-white/20 bg-white/5 flex items-center justify-center text-xl shadow-inner group-hover:bg-white/10 transition-all">✉️</div>
+                        <span class="text-[10px] font-black text-white/40 mt-1 uppercase">Mail</span>
+                        <span class="absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#1e293b]">5</span>
+                    </button>
+
+                    <button class="relative flex flex-col items-center group" onclick="window.openImperialModule('hero-panel')">
+                        <div class="w-14 h-14 rounded-full border-2 border-white/20 bg-white/5 flex items-center justify-center text-xl shadow-inner group-hover:bg-white/10 transition-all">⚔️</div>
+                        <span class="text-[10px] font-black text-white/40 mt-1 uppercase">Heroes</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Command Drawer Toggle (Bottom-Right) -->
+            <div class="pointer-events-auto pb-4">
+                <button class="w-16 h-16 bg-[#3d2b1f] border-2 border-[#facc15] rounded-xl flex items-center justify-center text-2xl text-[#facc15] shadow-2xl hover:bg-[#4d3b2f] transition-all" onclick="window.toggleMainCommandDrawer()">
+                    ☰
+                </button>
+            </div>
+        </div>
     </div>
 
+    <!-- PANELS & OVERLAYS -->
+    
+    <!-- Commander Profile Panel (High-Fidelity) -->
+    <div id="commander-panel" class="fixed inset-0 z-[60000] hidden flex items-center justify-center bg-black/90 backdrop-blur-xl animate-fadeIn p-4">
+        <div class="relative w-full max-w-5xl h-[85vh] bg-[#1e293b] border-4 border-[#facc15] rounded-[40px] shadow-[0_0_100px_rgba(250,204,21,0.2)] overflow-hidden flex flex-col">
+            <!-- Header -->
+            <div class="bg-[#3d2b1f] p-8 border-b-2 border-[#facc15] flex justify-between items-center">
+                <div class="flex items-center gap-6">
+                    <div class="w-24 h-24 rounded-2xl border-4 border-[#facc15] overflow-hidden shadow-2xl">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Dominion" alt="Commander" class="w-full h-full object-cover">
+                    </div>
+                    <div>
+                        <h2 class="text-3xl font-black text-[#facc15] uppercase tracking-tighter italic">Imperial Commander</h2>
+                        <div class="flex gap-2 mt-2">
+                            <span class="bg-[#facc15]/20 text-[#facc15] px-3 py-1 rounded-full text-[10px] font-black border border-[#facc15]/30 uppercase">Level 30 Commander</span>
+                            <span class="bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full text-[10px] font-black border border-blue-400/30 uppercase">Master Tactician</span>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="document.getElementById('commander-panel').classList.add('hidden')" class="text-4xl text-[#facc15] hover:rotate-90 transition-all p-4">✕</button>
+            </div>
+
+            <!-- Content Tabs -->
+            <div class="flex-1 flex overflow-hidden">
+                <!-- Sidebar Navigation -->
+                <div class="w-64 bg-[#0f172a] border-r-2 border-white/5 p-6 flex flex-col gap-4">
+                    <button class="w-full text-left p-4 rounded-2xl bg-[#facc15] text-[#0f172a] font-black uppercase text-xs tracking-widest shadow-2xl">Attributes</button>
+                    <button class="w-full text-left p-4 rounded-2xl bg-[#1e293b] text-white/60 font-black uppercase text-xs tracking-widest hover:text-white hover:bg-white/5 transition-all">Skill Tree</button>
+                    <button class="w-full text-left p-4 rounded-2xl bg-[#1e293b] text-white/60 font-black uppercase text-xs tracking-widest hover:text-white hover:bg-white/5 transition-all">Equipment</button>
+                </div>
+
+                <!-- Main Content Area -->
+                <div class="flex-1 p-10 overflow-y-auto custom-scrollbar">
+                    <div class="grid grid-cols-2 gap-10">
+                        <!-- Attributes Column -->
+                        <div class="space-y-8">
+                            <h3 class="text-[#facc15] font-black uppercase text-sm tracking-[0.2em] mb-4">Core Attributes</h3>
+                            <div class="space-y-4">
+                                <div class="bg-black/20 p-6 rounded-3xl border border-white/5 flex justify-between items-center group hover:border-[#facc15]/30 transition-all">
+                                    <div class="flex items-center gap-4">
+                                        <span class="text-2xl">⚔️</span>
+                                        <span class="text-xs font-black uppercase text-white">Military Might</span>
+                                    </div>
+                                    <span class="text-[#facc15] font-black">2,440</span>
+                                </div>
+                                <div class="bg-black/20 p-6 rounded-3xl border border-white/5 flex justify-between items-center group hover:border-[#facc15]/30 transition-all">
+                                    <div class="flex items-center gap-4">
+                                        <span class="text-2xl">🛡️</span>
+                                        <span class="text-xs font-black uppercase text-white">Tactical Defense</span>
+                                    </div>
+                                    <span class="text-[#facc15] font-black">1,820</span>
+                                </div>
+                                <div class="bg-black/20 p-6 rounded-3xl border border-white/5 flex justify-between items-center group hover:border-[#facc15]/30 transition-all">
+                                    <div class="flex items-center gap-4">
+                                        <span class="text-2xl">💰</span>
+                                        <span class="text-xs font-black uppercase text-white">Economic Insight</span>
+                                    </div>
+                                    <span class="text-[#facc15] font-black">4,900</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Specialization Column -->
+                        <div class="bg-black/30 p-8 rounded-[40px] border-2 border-white/5 relative overflow-hidden">
+                            <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/black-linen-2.png')] opacity-20"></div>
+                            <h3 class="text-[#facc15] font-black uppercase text-sm tracking-[0.2em] mb-8 relative z-10">Commander Specialization</h3>
+                            
+                            <div class="flex flex-col items-center gap-8 relative z-10">
+                                <div class="w-32 h-32 rounded-full border-8 border-[#facc15] bg-[#3d2b1f] flex items-center justify-center text-5xl shadow-[0_0_30px_rgba(250,204,21,0.3)]">👑</div>
+                                <div class="text-center">
+                                    <div class="text-xl font-black text-white uppercase tracking-tighter">Grand Sovereign</div>
+                                    <div class="text-[10px] text-white/40 font-bold uppercase mt-1">Tier IV Specialization</div>
+                                </div>
+                                <div class="w-full bg-[#facc15] text-[#0f172a] p-4 rounded-2xl text-center font-black uppercase text-[10px] tracking-widest shadow-2xl">
+                                    ACTIVE BUFF: +15% ALL RESOURCE PRODUCTION
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- High-Fidelity Alliance Tactical Hub (Reference-Matched: Kraken's Reach) -->
+    <div id="alliance-panel" class="hidden fixed inset-0 z-[75000] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-fadeIn pointer-events-auto">
+        <div class="flex gap-4 w-full max-w-[95vw] h-[85vh]">
+            
+            <!-- LEFT: Active Rallies Panel -->
+            <div class="w-80 bg-[#1e293b]/90 border-2 border-[#facc15]/30 rounded-[32px] flex flex-col overflow-hidden shadow-2xl">
+                <div class="bg-[#3d2b1f] p-4 border-b border-[#facc15]/30">
+                    <h3 class="text-[#facc15] font-black uppercase text-xs tracking-[0.2em]">Active Rallies</h3>
+                </div>
+                <div class="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+                    <!-- Rally Card -->
+                    <div class="bg-black/40 border border-white/5 rounded-2xl p-4 relative group">
+                        <button class="absolute top-2 right-2 text-white/20 hover:text-white" onclick="this.closest('.bg-black/40').remove()">✕</button>
+                        <span class="text-[8px] font-black text-blue-400 uppercase tracking-widest">Target: Dread Citadel</span>
+                        <h4 class="text-white font-bold text-sm mt-1">Host: Lord_Vortex</h4>
+                        <div class="flex justify-between items-center mt-2">
+                            <span class="text-[10px] text-green-400 font-bold">STATUS: GATHERING</span>
+                            <span class="text-[10px] text-white/40">00:27</span>
+                        </div>
+                        <div class="w-full bg-white/5 h-1.5 rounded-full mt-3 overflow-hidden">
+                            <div class="bg-green-500 h-full w-[65%]" style="box-shadow: 0 0 10px #22c55e;"></div>
+                        </div>
+                        <div class="flex items-center gap-2 mt-4">
+                            <div class="flex -space-x-2">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=1" class="w-6 h-6 rounded-full border border-black bg-slate-800">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=2" class="w-6 h-6 rounded-full border border-black bg-slate-800">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=3" class="w-6 h-6 rounded-full border border-black bg-slate-800">
+                            </div>
+                            <span class="text-[10px] text-white/40">233 / 750</span>
+                        </div>
+                    </div>
+                    <!-- Repeat for more rallies... -->
+                    <div class="bg-black/40 border border-white/5 rounded-2xl p-4 relative group opacity-60">
+                        <button class="absolute top-2 right-2 text-white/20 hover:text-white" onclick="this.closest('.bg-black/40').remove()">✕</button>
+                        <span class="text-[8px] font-black text-blue-400 uppercase tracking-widest">Target: Dread Citadel</span>
+                        <h4 class="text-white font-bold text-sm mt-1">Host: Lord_Vortex</h4>
+                        <div class="flex justify-between items-center mt-2">
+                            <span class="text-[10px] text-orange-400 font-bold">STATUS: GATHERING</span>
+                            <span class="text-[10px] text-white/40">00:35</span>
+                        </div>
+                        <div class="w-full bg-white/5 h-1.5 rounded-full mt-3 overflow-hidden">
+                            <div class="bg-orange-500 h-full w-[35%]"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER: Main Alliance Hub -->
+            <div class="flex-1 bg-[#0f172a]/95 border-4 border-[#facc15]/40 rounded-[48px] flex flex-col overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.8)] relative">
+                <!-- Main Hub Header -->
+                <div class="bg-[#3d2b1f] p-6 border-b-2 border-[#facc15] flex justify-between items-center px-10">
+                    <h2 class="text-2xl font-black text-[#facc15] uppercase tracking-tighter italic flex items-center gap-4">
+                        Alliance Hub: <span class="text-white/40">[</span>Kraken's Reach<span class="text-white/40">]</span>
+                    </h2>
+                    <button onclick="window.toggleAlliancePanel()" class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <div class="flex gap-2 p-4 px-8 bg-black/20 border-b border-white/5 overflow-x-auto no-scrollbar">
+                    <button onclick="window.switchAllianceTab('overview')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap">Overview</button>
+                    <button onclick="window.switchAllianceTab('roster')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap">Roster</button>
+                    <button onclick="window.switchAllianceTab('territory')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap">Territory</button>
+                    <button onclick="window.switchAllianceTab('war')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest bg-[#facc15] text-[#0f172a] shadow-lg whitespace-nowrap">War Room</button>
+                    <button onclick="window.switchAllianceTab('logs')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap">War Logs</button>
+                    <button onclick="window.switchAllianceTab('treasury')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap">Alliance Treasury</button>
+                    <button onclick="window.switchAllianceTab('settings')" class="px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-all whitespace-nowrap">Settings</button>
+                </div>
+
+                <!-- Main Content Area (War Room View by Default) -->
+                <div id="alliance-main-content" class="flex-1 overflow-y-auto p-8 custom-scrollbar">
+                    <div class="grid grid-cols-1 gap-4">
+                        <!-- Header Row -->
+                        <div class="grid grid-cols-4 px-6 text-[10px] font-black text-white/20 uppercase tracking-[0.2em]">
+                            <span>Player</span>
+                            <span>Rank</span>
+                            <span class="text-center">Last Online</span>
+                            <span class="text-right">Power</span>
+                        </div>
+                        
+                        <!-- Player Card: Leader -->
+                        <div class="bg-[#facc15]/10 border-2 border-[#facc15]/40 rounded-3xl p-6 grid grid-cols-4 items-center shadow-inner group hover:bg-[#facc15]/15 transition-all">
+                            <div class="flex items-center gap-4">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Vortex" class="w-14 h-14 rounded-2xl bg-black/40 border border-[#facc15]/30">
+                                <div class="flex flex-col">
+                                    <span class="text-sm font-black text-white uppercase tracking-widest">Lord_Vortex</span>
+                                    <span class="text-[8px] text-[#facc15] font-black mt-1">🛡️ LEADER</span>
+                                </div>
+                            </div>
+                            <span class="text-sm font-black text-white/60 uppercase">Leader</span>
+                            <div class="text-center flex flex-col">
+                                <span class="text-[10px] text-white/40 uppercase">Last Online</span>
+                                <span class="text-[10px] text-green-400 font-black">ONLINE</span>
+                            </div>
+                            <div class="text-right flex flex-col">
+                                <span class="text-[10px] text-white/40 uppercase">Power</span>
+                                <span class="text-lg font-black text-white">50.2M</span>
+                            </div>
+                        </div>
+
+                        <!-- Player Card: Officer -->
+                        <div class="bg-black/20 border border-white/5 rounded-3xl p-6 grid grid-cols-4 items-center group hover:bg-black/30 transition-all">
+                            <div class="flex items-center gap-4">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Kraken" class="w-14 h-14 rounded-2xl bg-black/40 border border-white/10">
+                                <div class="flex flex-col">
+                                    <span class="text-sm font-black text-white uppercase tracking-widest text-white/80">Kraken_King</span>
+                                    <span class="text-[8px] text-blue-400 font-black mt-1">💎 OFFICER</span>
+                                </div>
+                            </div>
+                            <span class="text-sm font-black text-white/40 uppercase">Officer</span>
+                            <div class="text-center flex flex-col">
+                                <span class="text-[10px] text-white/40 uppercase">Last Online</span>
+                                <span class="text-[10px] text-white/60">1hr ago</span>
+                            </div>
+                            <div class="text-right flex flex-col">
+                                <span class="text-[10px] text-white/40 uppercase">Power</span>
+                                <span class="text-lg font-black text-white/80">22.2M</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Overlaying Context Modal (from Screenshot: Rally Targets) -->
+                    <div class="absolute inset-x-0 bottom-0 p-8 flex justify-center pointer-events-none">
+                        <div class="bg-[#1e293b] border-2 border-[#facc15]/40 rounded-3xl p-6 w-[450px] shadow-2xl pointer-events-auto transform translate-y-4">
+                            <div class="flex justify-between items-center mb-4">
+                                <h4 class="text-sm font-black text-white uppercase tracking-widest">Rally Targets <span class="text-blue-400">(NEW)</span></h4>
+                                <button class="text-white/20 hover:text-white" onclick="this.closest('.absolute').remove()">✕</button>
+                            </div>
+                            <div class="space-y-4">
+                                <div class="bg-black/40 rounded-2xl p-3 border border-white/5 flex gap-4 items-center">
+                                    <div class="w-24 h-16 bg-slate-800 rounded-lg overflow-hidden relative border border-white/10">
+                                        <img src="https://picsum.photos/seed/citadel/100/60" class="w-full h-full object-cover">
+                                        <div class="absolute inset-0 bg-red-500/20"></div>
+                                    </div>
+                                    <div class="flex-1">
+                                        <span class="text-[8px] text-white/40 uppercase">Defensive Power</span>
+                                        <div class="text-xs font-black text-white">Power: 39</div>
+                                        <div class="text-[8px] text-white/60 mt-1">Scouted Troops: 2</div>
+                                    </div>
+                                </div>
+                                <div class="bg-[#facc15]/5 rounded-2xl p-3 border-2 border-[#facc15]/30 flex gap-4 items-center">
+                                    <div class="w-24 h-16 bg-slate-800 rounded-lg overflow-hidden relative border border-[#facc15]/30">
+                                        <img src="https://picsum.photos/seed/map/100/60" class="w-full h-full object-cover">
+                                        <div class="absolute inset-0 bg-blue-500/20"></div>
+                                    </div>
+                                    <div class="flex-1">
+                                        <span class="text-[8px] text-blue-400 uppercase">Target to Route</span>
+                                        <div class="text-xs font-black text-[#facc15]">Power: 30</div>
+                                        <div class="text-[8px] text-white/60 mt-1">Scouted Troops: 2</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4 mt-6">
+                                <button class="bg-[#1e293b] border border-[#facc15]/30 text-white font-black py-3 rounded-xl text-[10px] uppercase tracking-widest hover:bg-[#facc15]/10" onclick="window.triggerSystemTicker('[Rally] Donated supplies to the legion! Rally Power Boosted by +15%'); this.closest('.absolute').remove()">Donate Resources</button>
+                                <button class="bg-[#facc15] text-[#0f172a] font-black py-3 rounded-xl text-[10px] uppercase tracking-widest shadow-xl hover:scale-105 transition-all" onclick="window.triggerSystemTicker('[Rally] Target locked! Dispatching heavy cohorts to coordinating points...'); this.closest('.absolute').remove()">Rally Targets</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Action Footer -->
+                <div class="bg-[#3d2b1f]/40 p-6 border-t border-white/5 flex justify-between items-center px-10">
+                    <div class="flex flex-col">
+                        <span class="text-[8px] font-black text-[#facc15] uppercase tracking-widest">Active Contribution</span>
+                        <span class="text-xs text-white/60">Tier III Tech: Structural Reinforcement</span>
+                    </div>
+                    <div class="flex gap-4">
+                        <div class="flex flex-col items-center bg-black/40 px-6 py-2 rounded-2xl border border-white/5">
+                            <span class="text-[14px]">⚔️</span>
+                            <span class="text-[10px] font-black text-white mt-1">56.7K</span>
+                        </div>
+                        <div class="flex flex-col items-center bg-black/40 px-6 py-2 rounded-2xl border border-white/5">
+                            <span class="text-[14px]">🪵</span>
+                            <span class="text-[10px] font-black text-white mt-1">8.8B</span>
+                        </div>
+                        <div class="flex flex-col items-center bg-black/40 px-6 py-2 rounded-2xl border border-white/5">
+                            <span class="text-[14px]">💰</span>
+                            <span class="text-[10px] font-black text-white mt-1">12.3M</span>
+                        </div>
+                        <button class="bg-indigo-600 text-white font-black px-10 py-3 rounded-2xl uppercase text-xs tracking-widest shadow-2xl hover:bg-indigo-500 transition-all" onclick="window.triggerSystemTicker('[Alliance] Initializing new tactical rally formation...')">Create</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT: Side Panels (Logs & Gifts) -->
+            <div class="w-80 flex flex-col gap-4">
+                <!-- War Logs -->
+                <div class="flex-1 bg-[#1e293b]/90 border-2 border-white/5 rounded-[32px] flex flex-col overflow-hidden shadow-2xl">
+                    <div class="bg-black/20 p-4 border-b border-white/5 flex justify-between items-center">
+                        <h3 class="text-white/60 font-black uppercase text-xs tracking-widest">War Logs</h3>
+                        <button class="text-white/20 hover:text-white" onclick="this.closest('.flex-1').classList.add('hidden')">✕</button>
+                    </div>
+                    <div class="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar text-[10px] leading-relaxed">
+                        <p class="text-white/40"><span class="text-blue-400 font-bold">[War Log]</span> War actions mined has commenced.</p>
+                        <p class="text-white/40"><span class="text-orange-400 font-bold">[War Log]</span> Italian_King makers moved directed oronome durtvrited.</p>
+                        <p class="text-white/40"><span class="text-red-500 font-bold">[War Log]</span> War actions on the base set coalmont.</p>
+                        <p class="text-white/40"><span class="text-[#facc15] font-bold">[War Log]</span> Kraken_King and gather account after 31 minutes cryeoenal.</p>
+                    </div>
+                </div>
+
+                <!-- Alliance Gifts -->
+                <div class="h-[45%] bg-[#1e293b]/95 border-2 border-indigo-500/30 rounded-[32px] flex flex-col overflow-hidden shadow-2xl">
+                    <div class="bg-indigo-600/20 p-4 border-b border-indigo-500/30 flex justify-between items-center">
+                        <h3 class="text-indigo-400 font-black uppercase text-xs tracking-widest">Alliance Gifts</h3>
+                        <span class="bg-indigo-600 text-white text-[8px] font-black px-2 py-0.5 rounded-full">ID (19)</span>
+                    </div>
+                    <div class="flex-1 p-4 flex flex-col gap-4">
+                        <div class="text-center">
+                            <span class="text-[10px] text-white/40 uppercase tracking-widest">Treasury Vault</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="flex flex-col items-center gap-1">
+                                <div class="w-12 h-12 bg-black/40 rounded-xl border border-white/5 flex items-center justify-center text-xl">📦</div>
+                                <span class="text-[8px] text-white/40 uppercase">Common</span>
+                            </div>
+                            <div class="flex flex-col items-center gap-1">
+                                <div class="w-12 h-12 bg-blue-600/20 rounded-xl border border-blue-500/30 flex items-center justify-center text-xl">💎</div>
+                                <span class="text-[8px] text-blue-400 uppercase font-bold">Rare</span>
+                            </div>
+                            <div class="flex flex-col items-center gap-1">
+                                <div class="w-12 h-12 bg-orange-600/20 rounded-xl border border-orange-500/30 flex items-center justify-center text-xl">🎁</div>
+                                <span class="text-[8px] text-orange-400 uppercase font-bold">Legendary</span>
+                            </div>
+                        </div>
+                        <button class="w-full bg-slate-800 border border-white/10 text-white/60 font-black py-2 rounded-xl text-[10px] uppercase tracking-widest hover:bg-slate-700 mt-auto" onclick="window.triggerSystemTicker('[Gifts] Claimed 19 premium alliance supply packages!'); this.style.opacity = '0.5'; this.innerText = 'All Claimed';">Gift Claim All</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- High-Fidelity Chat Overlay (Reference-Matched) -->
+    <div id="chat-panel" class="hidden fixed inset-0 z-[60000] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fadeIn">
+        <div class="relative w-full max-w-4xl h-[75vh] bg-[#1e293b] border-4 border-[#facc15] rounded-[40px] shadow-[0_0_100px_rgba(250,204,21,0.2)] overflow-hidden flex flex-col">
+            
+            <!-- Header -->
+            <div class="bg-[#3d2b1f] p-4 border-b-2 border-[#facc15] flex justify-between items-center px-8">
+                <div class="flex items-center gap-4">
+                    <button onclick="document.getElementById('chat-panel').classList.add('hidden')" class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+                    <h2 class="text-xl font-black text-[#facc15] uppercase tracking-tighter italic">Imperial Communication Hub</h2>
+                </div>
+                <div class="flex items-center gap-6">
+                    <button class="flex items-center gap-2 group/friends" onclick="document.getElementById('friends-panel').classList.remove('hidden')">
+                        <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-white/40 group-hover/friends:text-[#facc15] transition-all">👥</div>
+                        <span class="text-[10px] font-black text-white/40 uppercase group-hover/friends:text-white transition-all">Friends</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 flex overflow-hidden">
+                <!-- Sidebar Tabs -->
+                <div class="w-32 bg-[#0f172a] border-r-2 border-white/5 p-3 flex flex-col gap-3 pt-6">
+                    <button id="global-tab-world" class="w-full py-4 rounded-xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchGlobalChatTab('world')">Global</button>
+                    <button id="global-tab-kingdom" class="w-full py-4 rounded-xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchGlobalChatTab('kingdom')">Kingdom</button>
+                    <button id="global-tab-alliance" class="w-full py-4 rounded-xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all border border-blue-500/30" onclick="window.switchGlobalChatTab('alliance')">Alliance</button>
+                    <button id="global-tab-chat" class="w-full py-4 rounded-xl bg-[#facc15] text-[#0f172a] font-black uppercase text-[10px] tracking-widest shadow-2xl" onclick="window.switchGlobalChatTab('chat')">Chat</button>
+                    <button id="global-tab-system" class="w-full py-4 rounded-xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchGlobalChatTab('system')">System</button>
+                </div>
+
+                <!-- Message Area -->
+                <div class="flex-1 flex flex-col bg-[#0f172a]/40">
+                    <div id="chat-messages" class="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-6">
+                        <!-- System Message Card -->
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <div class="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner">⚙️</div>
+                                <span class="text-[10px] font-black text-white/40 uppercase">System</span>
+                                <span class="text-[8px] font-bold text-white/20 ml-auto">39m ago</span>
+                            </div>
+                            <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none relative">
+                                <div class="absolute -left-2 top-0 w-2 h-2 bg-[#0f172a] rotate-45 border-l border-t border-white/10"></div>
+                                <p class="text-xs text-white/80 leading-relaxed"><span class="text-[#facc15] font-black">[System]</span> Your base shield is 50% depleted. Monitor carefully.</p>
+                            </div>
+                        </div>
+
+                        <!-- Alliance Message Card -->
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <div class="w-8 h-8 rounded-lg bg-[#facc15]/20 border border-[#facc15]/30 flex items-center justify-center text-[#facc15] shadow-inner">🛡️</div>
+                                <span class="text-[10px] font-black text-white/40 uppercase">General_Kael</span>
+                                <span class="text-[8px] font-bold text-white/20 ml-auto">12m ago</span>
+                            </div>
+                            <div class="bg-white/5 border border-white/10 p-4 rounded-2xl rounded-tl-none">
+                                <p class="text-xs text-white/80 leading-relaxed"><span class="text-blue-400 font-black">[Alliance]</span> Rally on S5 Gang of Bandits Lv.6 has expired. No player joined.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Input Bar -->
+                    <div class="p-6 bg-[#3d2b1f]/20 border-t-2 border-white/5">
+                        <div class="bg-black/40 p-2 rounded-2xl flex items-center gap-3 border border-white/10">
+                            <input id="chat-input" type="text" placeholder="Broadcast your command..." class="flex-1 bg-transparent px-4 py-2 text-xs text-white focus:outline-none" onkeydown="window.handleChatKey(event)">
+                            <div class="flex items-center gap-2 px-2">
+                                <button onclick="window.shareTacticalLocation()" class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-white/40 hover:text-[#facc15] transition-all">@</button>
+                                <button onclick="window.injectImperialEmoji()" class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-white/40 hover:text-[#facc15] transition-all">😊</button>
+                            </div>
+                            <button onclick="window.triggerChatSend()" class="bg-[#facc15] text-[#0f172a] px-8 py-3 rounded-xl font-black uppercase text-xs tracking-widest shadow-[0_0_20px_rgba(250,204,21,0.3)] hover:scale-105 active:scale-95 transition-all">Send</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Triple-Pane High-Fidelity Social Nexus (Reference-Matched) -->
+    <div id="friends-panel" class="hidden fixed inset-0 z-[65000] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fadeIn">
+        <div class="relative w-full max-w-5xl h-[80vh] bg-[#1e293b] border-4 border-[#facc15] rounded-[40px] shadow-[0_0_100px_rgba(250,204,21,0.2)] overflow-hidden flex flex-col">
+            
+            <!-- Header -->
+            <div class="bg-[#3d2b1f] p-4 border-b-2 border-[#facc15] flex justify-between items-center px-8">
+                <div class="flex items-center gap-4">
+                    <button onclick="document.getElementById('friends-panel').classList.add('hidden')" class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+                    <h2 class="text-xl font-black text-[#facc15] uppercase tracking-tighter italic">Private Chat Window</h2>
+                </div>
+            </div>
+
+            <div class="flex-1 flex overflow-hidden">
+                <!-- LEFT Pane: Primary Tabs -->
+                <div class="w-40 bg-[#0f172a] border-r-2 border-white/5 p-4 flex flex-col gap-3 pt-8">
+                    <button id="social-tab-friend" class="w-full py-4 rounded-2xl bg-[#facc15] text-[#0f172a] font-black uppercase text-[10px] tracking-widest shadow-[0_0_20px_rgba(250,204,21,0.3)] transition-all" onclick="window.switchSocialTab('friend')">Friend</button>
+                    <button id="social-tab-recent" class="w-full py-4 rounded-2xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchSocialTab('recent')">Recent</button>
+                    <button id="social-tab-group" class="w-full py-4 rounded-2xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchSocialTab('group')">Group</button>
+                    <div class="my-2 border-t border-white/5"></div>
+                    <button id="social-tab-add" class="w-full py-4 rounded-2xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchSocialTab('add')">Add</button>
+                    <button id="social-tab-blocked" class="w-full py-4 rounded-2xl bg-[#1e293b] text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white transition-all" onclick="window.switchSocialTab('blocked')">Blocked</button>
+                </div>
+
+                <!-- MIDDLE Pane: Friends List -->
+                <div id="social-middle-pane" class="w-80 bg-[#1e293b]/50 border-r-2 border-white/5 flex flex-col">
+                    <div class="p-4 border-b border-white/5 bg-[#0f172a]/40">
+                        <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">My Friends: 3/100</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-2">
+                        <!-- Friend List Cards -->
+                        <div class="p-3 bg-[#facc15]/10 border border-[#facc15]/30 rounded-xl flex items-center gap-3 cursor-pointer hover:bg-[#facc15]/20 transition-all">
+                            <div class="relative">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Sam" class="w-12 h-12 rounded-lg bg-black/40 border border-[#facc15]/30">
+                                <span class="absolute bottom-0 left-0 right-0 bg-green-500 text-[8px] text-white font-black text-center rounded-b-lg">Online</span>
+                            </div>
+                            <div class="flex flex-col">
+                                <span class="text-xs font-black text-white">SamxLev</span>
+                                <span class="text-[8px] text-white/40">S210 | Lv. 50</span>
+                            </div>
+                        </div>
+                        <div class="p-3 bg-white/5 border border-white/5 rounded-xl flex items-center gap-3 cursor-pointer hover:bg-white/10 transition-all opacity-80">
+                            <div class="relative grayscale">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Shadow" class="w-12 h-12 rounded-lg bg-black/40 border border-white/10">
+                                <span class="absolute bottom-0 left-0 right-0 bg-white/20 text-[8px] text-white/60 font-black text-center rounded-b-lg">Offline</span>
+                            </div>
+                            <div class="flex flex-col">
+                                <span class="text-xs font-black text-white/60">ShadowKing</span>
+                                <span class="text-[8px] text-white/20">S210 | Lv. 50</span>
+                            </div>
+                        </div>
+                        <!-- AstraValkyrie -->
+                        <div class="p-4 bg-[#facc15]/5 border border-[#facc15]/10 rounded-2xl flex items-center gap-3 cursor-pointer hover:bg-[#facc15]/10 transition-all group">
+                            <div class="relative">
+                                <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Astra" class="w-12 h-12 rounded-lg bg-black/40 border border-[#facc15]/20">
+                                <span class="absolute bottom-0 left-0 right-0 bg-green-500 text-[8px] text-white font-black text-center rounded-b-lg">Online</span>
+                            </div>
+                            <div class="flex flex-col">
+                                <span class="text-xs font-black text-white uppercase group-hover:text-[#facc15]">AstraValkyrie</span>
+                                <span class="text-[8px] text-white/40 font-bold uppercase mt-1">S210 | Lv. 48</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT Pane: Private Chat -->
+                <div id="social-right-pane" class="flex-1 flex flex-col bg-[#0f172a]/40">
+                    <div class="p-4 border-b border-white/5 bg-[#3d2b1f]/40 text-center">
+                        <span class="text-xs font-black text-[#facc15] uppercase tracking-widest">S210 Governor of Ashwood</span>
+                    </div>
+                    
+                    <!-- DM Messages Area -->
+                    <div id="dm-messages" class="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-6">
+                        <!-- Received Message -->
+                        <div class="flex items-start gap-3">
+                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Cat" class="w-10 h-10 rounded-lg bg-black/40 border border-[#facc15]/30">
+                            <div class="flex flex-col gap-1 max-w-[70%]">
+                                <span class="text-[8px] font-black text-white/40 uppercase">S210 Governor of Ashwood</span>
+                                <div class="bg-black/60 border border-[#facc15]/30 p-3 rounded-2xl rounded-tl-none">
+                                    <p class="text-xs text-white">7 ig</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sent Message -->
+                        <div class="flex items-start gap-3 flex-row-reverse">
+                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Dominion" class="w-10 h-10 rounded-lg bg-black/40 border border-blue-400/30">
+                            <div class="flex flex-col gap-1 max-w-[70%] items-end">
+                                <span class="text-[8px] font-black text-white/40 uppercase">You</span>
+                                <div class="bg-blue-600/20 border border-blue-400/30 p-3 rounded-2xl rounded-tr-none">
+                                    <p class="text-xs text-white">Copy that, moving forces now.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- DM Input Bar -->
+                    <div class="p-6 bg-[#3d2b1f]/20 border-t-2 border-white/5">
+                        <div class="bg-black/40 p-2 rounded-2xl flex items-center gap-3 border border-white/10">
+                            <input id="dm-input" type="text" placeholder="Type message here..." class="flex-1 bg-transparent px-4 py-2 text-xs text-white focus:outline-none" onkeydown="window.handleDMKey(event)">
+                            <div class="px-2">
+                                <button class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-white/40 hover:text-[#facc15] transition-all">😊</button>
+                            </div>
+                            <button onclick="window.triggerDMSend()" class="bg-[#facc15] text-[#0f172a] px-8 py-3 rounded-xl font-black uppercase text-xs tracking-widest shadow-[0_0_20px_rgba(250,204,21,0.3)] hover:scale-105 transition-all">Send</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Build Panel (Aether Engineering Sanctum) -->
+    <div id="build-panel" class="fixed bottom-[-70vh] left-0 w-full h-[55vh] bg-[#0f172a]/95 backdrop-blur-xl border-t-4 border-[#facc15] transition-all duration-500 z-[15000] pointer-events-auto rounded-t-[40px] shadow-[0_-20px_60px_rgba(0,0,0,0.9)] flex overflow-hidden">
+        
+        <!-- Left Column: The Aether Pillar Console -->
+        <div class="w-64 bg-gradient-to-b from-[#2a1a0e] via-[#111827] to-[#030712] border-r-4 border-[#facc15] flex flex-col items-center py-6 gap-6 relative select-none">
+            <!-- Pointing Trowel / Arrow Indicator -->
+            <div id="tab-selector-pointer" class="absolute right-[-18px] w-8 h-8 flex items-center justify-center text-lg transition-all duration-300 pointer-events-none select-none z-20 drop-shadow-[0_0_15px_#facc15] text-[#facc15]" style="top: 155px;">
+                ◀
+            </div>
+
+            <!-- Aether Core Fire / Energy Core (Visual Excellence) -->
+            <div class="relative w-16 h-16 rounded-full bg-gradient-to-tr from-[#facc15] to-amber-500 flex items-center justify-center shadow-[0_0_30px_rgba(250,204,21,0.5)] border-2 border-[#facc15] animate-pulse">
+                <span class="text-3xl animate-bounce duration-1000">🔥</span>
+                <div class="absolute inset-0 rounded-full bg-cyan-400/20 blur-md scale-125 animate-pulse"></div>
+            </div>
+            
+            <span class="text-[9px] font-black text-[#facc15] uppercase tracking-[0.2em] border-b border-[#facc15]/30 pb-2 w-[80%] text-center">Engineering Sectors</span>
+            
+            <!-- Category Tabs Container -->
+            <div class="flex flex-col gap-3 w-full px-4 mt-2">
+                <button onclick="window.switchBuildCategory('ECONOMIC')" id="tab-build-economic" class="w-full py-3 rounded-2xl flex items-center gap-3 px-4 font-black uppercase text-[10px] tracking-wider transition-all select-none bg-[#facc15] text-[#0f172a] shadow-lg border border-[#facc15]">
+                    <span class="text-base">🌾</span> Economic Sector
+                </button>
+                <button onclick="window.switchBuildCategory('MILITARY')" id="tab-build-military" class="w-full py-3 rounded-2xl flex items-center gap-3 px-4 font-black uppercase text-[10px] tracking-wider transition-all select-none text-white/40 border border-white/5 hover:border-[#facc15]/40 hover:text-white bg-white/5">
+                    <span class="text-base">⚔️</span> Military Sector
+                </button>
+                <button onclick="window.switchBuildCategory('DEFENSIVE')" id="tab-build-defensive" class="w-full py-3 rounded-2xl flex items-center gap-3 px-4 font-black uppercase text-[10px] tracking-wider transition-all select-none text-white/40 border border-white/5 hover:border-[#facc15]/40 hover:text-white bg-white/5">
+                    <span class="text-base">🛡️</span> Tactical Defense
+                </button>
+            </div>
+        </div>
+
+        <!-- Right Column: Card Grid & Action Board -->
+        <div class="flex-1 flex flex-col p-8 justify-between relative">
+            <!-- Header Row -->
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex flex-col">
+                    <h3 id="build-category-title" class="text-[#facc15] font-black uppercase tracking-[0.25em] text-2xl">ECONOMIC SECTOR</h3>
+                    <p id="build-category-desc" class="text-xs text-white/50 mt-1">Erect automated resource structures to optimize regional extraction and support the frontlines.</p>
+                </div>
+                <button onclick="window.toggleBuildPanel()" class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+            </div>
+
+            <!-- Horizontal Scrollable Building Cards Container -->
+            <div id="build-cards-container" class="flex-1 flex gap-6 overflow-x-auto items-center py-2 px-1 no-scrollbar select-none">
+                <!-- Cards will be dynamically injected here via public/game.js -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Contextual Action Menu (Floating) -->
+    <div id="contextual-menu" class="hidden fixed pointer-events-auto z-[20000] bg-[#1e293b]/90 backdrop-blur-xl border-2 border-[#facc15] rounded-lg shadow-2xl p-2 min-w-[150px]">
+        <div id="context-header" class="text-[10px] font-black text-[#facc15] uppercase tracking-widest mb-2 px-2 pb-1 border-b border-white/10 text-center">Target</div>
+        <div id="context-actions" class="flex flex-col gap-1">
+            <!-- Actions will be injected here -->
+        </div>
+    </div>
+
+    <!-- Placement Confirmation UI -->
+    <div id="placement-controls" class="hidden fixed bottom-[35vh] left-1/2 -translate-x-1/2 flex gap-4 pointer-events-auto z-[15000]">
+        <button onclick="window.confirmPlacement()" class="bg-green-600 hover:bg-green-500 text-white font-black px-8 py-4 rounded-full shadow-2xl flex items-center gap-2 transition-all border-2 border-white/20">
+            <span>✅</span> CONFIRM
+        </button>
+        <button onclick="window.cancelPlacement()" class="bg-rose-600 hover:bg-rose-500 text-white font-black px-8 py-4 rounded-full shadow-2xl flex items-center gap-2 transition-all border-2 border-white/20">
+            <span>❌</span> CANCEL
+        </button>
+    </div>
+
+    <!-- Directory Section: The Citadel Directory (Reference-Matched) -->
+    <div id="directory-panel" class="hidden fixed inset-0 z-[80000] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fadeIn pointer-events-auto">
+        <div class="relative w-full max-w-4xl h-[70vh] bg-[#3d2b1f] border-4 border-[#facc15] rounded-[48px] shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
+            <!-- Header -->
+            <div class="bg-gradient-to-b from-[#475569] to-[#1e293b] p-6 border-b-2 border-[#facc15] flex justify-between items-center px-10">
+                <h2 class="text-2xl font-black text-[#facc15] uppercase tracking-[0.2em] italic mx-auto">The Citadel Directory</h2>
+                <button onclick="document.getElementById('directory-panel').classList.add('hidden')" class="absolute right-8 top-6 w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+            </div>
+            <!-- Grid (3x4) -->
+            <div class="flex-1 p-8 grid grid-cols-4 gap-6 overflow-y-auto custom-scrollbar bg-[#1e293b]/60">
+                <!-- Button 1: Account -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">👤</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Account</span>
+                </button>
+                <!-- Button 2: Settings -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">⚙️</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Settings</span>
+                </button>
+                <!-- Button 3: Leaderboards -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🏆</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Leaderboards</span>
+                </button>
+                <!-- Button 4: Game Guide -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">📖</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Game Guide</span>
+                </button>
+                <!-- Button 5: Community -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🌐</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Community</span>
+                </button>
+                <!-- Button 6: Support -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🤝</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Support</span>
+                </button>
+                <!-- Button 7: News/Patches -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">📰</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">News & Patches</span>
+                </button>
+                <!-- Button 8: Achievements -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🎖️</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Achievements</span>
+                </button>
+                <!-- Button 9: Language -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🗣️</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Language</span>
+                </button>
+                <!-- Button 10: Gift Codes -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🎁</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Gift Codes</span>
+                </button>
+                <!-- Button 11: Credits -->
+                <button class="bg-[#3d2b1f] border-2 border-[#facc15]/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-[#facc15] transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">📜</span>
+                    <span class="text-xs font-black text-white uppercase tracking-wider">Credits</span>
+                </button>
+                <!-- Button 12: Log Out -->
+                <button class="bg-rose-950 border-2 border-rose-500/30 rounded-3xl p-6 flex flex-col items-center justify-center gap-3 hover:border-rose-500 transition-all shadow-xl group">
+                    <span class="text-4xl group-hover:scale-110 transition-transform">🚪</span>
+                    <span class="text-xs font-black text-rose-200 uppercase tracking-wider">Log Out</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mail Section: Messages (Reference-Matched) -->
+    <div id="mail-panel" class="hidden fixed inset-0 z-[80000] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fadeIn pointer-events-auto">
+        <div class="relative w-full max-w-4xl h-[80vh] bg-[#3d2b1f] border-4 border-[#facc15] rounded-[40px] shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
+            <div class="bg-gradient-to-b from-[#475569] to-[#1e293b] p-4 border-b-2 border-[#facc15] flex justify-between items-center px-10">
+                <h2 class="text-xl font-black text-[#facc15] uppercase tracking-widest italic">Messages</h2>
+                <button onclick="document.getElementById('mail-panel').classList.add('hidden')" class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+            </div>
+            <div class="flex-1 flex overflow-hidden p-6 gap-6">
+                <!-- Sidebar -->
+                <div class="w-32 flex flex-col gap-3">
+                    <button class="w-full py-4 rounded-l-2xl bg-[#facc15] text-[#0f172a] font-black uppercase text-[10px] tracking-widest flex flex-col items-center gap-1 shadow-2xl">
+                        <span>✉️</span> System
+                    </button>
+                    <button class="w-full py-4 rounded-l-2xl bg-white/5 text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white flex flex-col items-center gap-1">
+                        <span>🛡️</span> Alliance
+                    </button>
+                    <button class="w-full py-4 rounded-l-2xl bg-white/5 text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white flex flex-col items-center gap-1">
+                        <span>🔐</span> Private
+                    </button>
+                </div>
+                <!-- Message List (Parchment Style) -->
+                <div class="w-80 bg-[#e5d5b7] rounded-3xl p-4 flex flex-col gap-2 overflow-y-auto custom-scrollbar border-2 border-[#3d2b1f]/20">
+                    <div class="bg-[#3d2b1f]/10 p-4 rounded-2xl border-b-2 border-[#3d2b1f]/20 flex justify-between items-center cursor-pointer hover:bg-[#3d2b1f]/20 transition-all">
+                        <div class="flex flex-col">
+                            <span class="text-[10px] font-black text-[#3d2b1f] uppercase">Alliance War</span>
+                            <span class="text-[8px] text-[#3d2b1f]/60 font-bold">Declaration</span>
+                        </div>
+                        <span class="text-2xl">🏷️</span>
+                    </div>
+                    <div class="bg-white/40 p-4 rounded-2xl border-b border-[#3d2b1f]/10 flex justify-between items-center opacity-60">
+                        <div class="flex flex-col">
+                            <span class="text-[10px] font-black text-[#3d2b1f] uppercase">System Message</span>
+                            <span class="text-[8px] text-[#3d2b1f]/60">Maintenance</span>
+                        </div>
+                        <span class="text-2xl grayscale">🏷️</span>
+                    </div>
+                </div>
+                <!-- Message Content (Detailed Parchment) -->
+                <div class="flex-1 bg-[#e5d5b7] rounded-3xl p-10 flex flex-col gap-6 border-2 border-[#3d2b1f]/20 relative">
+                    <h3 class="text-lg font-black text-[#3d2b1f] uppercase tracking-widest border-b-2 border-[#3d2b1f]/10 pb-4 text-center">Alliance War Declaration</h3>
+                    <p class="text-sm text-[#3d2b1f]/80 leading-relaxed font-serif">Dear Commander,<br><br>We have received a formal declaration of war from the [IRON_BLOOD] alliance. Prepare your defenses and gather your troops at the rally point. Victory belongs to the bold!<br><br>Sincerely,<br>High Command</p>
+                    <div class="absolute bottom-10 right-10 flex gap-4">
+                        <button class="bg-blue-600 text-white px-8 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl">Reply</button>
+                        <button class="bg-rose-600 text-white px-8 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl">Delete</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hero Section: Hall of Heroes (Reference-Matched) -->
+    <div id="hero-panel" class="hidden fixed inset-0 z-[80000] flex items-center justify-center bg-black/95 backdrop-blur-3xl p-4 animate-fadeIn pointer-events-auto">
+        <div class="relative w-full max-w-6xl h-[85vh] flex flex-col gap-6">
+            <!-- Header -->
+            <div class="flex justify-center relative">
+                <h2 class="text-3xl font-black text-[#facc15] uppercase tracking-[0.3em] italic bg-gradient-to-b from-[#475569] to-[#1e293b] px-16 py-4 rounded-t-[40px] border-x-4 border-t-4 border-[#facc15] shadow-2xl">Hall of Heroes</h2>
+                <button onclick="document.getElementById('hero-panel').classList.add('hidden')" class="absolute right-0 top-1/2 -translate-y-1/2 w-12 h-12 rounded-2xl bg-rose-600 text-white font-black text-2xl shadow-2xl hover:scale-110 transition-all">✕</button>
+            </div>
+            
+            <div class="flex-1 flex gap-6 overflow-hidden">
+                <!-- Roster Sidebar -->
+                <div class="w-72 bg-[#e5d5b7] rounded-[40px] border-4 border-[#3d2b1f] p-6 flex flex-col gap-6 shadow-2xl">
+                    <div class="text-center border-b-4 border-[#3d2b1f]/20 pb-4">
+                        <span class="text-xs font-black text-[#3d2b1f] uppercase tracking-widest">Hero Roster</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto custom-scrollbar space-y-4">
+                        <!-- Hero Cards -->
+                        <div class="bg-[#3d2b1f]/10 p-3 rounded-2xl border-4 border-[#facc15] flex items-center gap-4 cursor-pointer shadow-lg">
+                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Isolde" class="w-16 h-16 rounded-xl bg-black/20 border-2 border-[#facc15]">
+                            <div class="flex flex-col">
+                                <span class="text-xs font-black text-[#3d2b1f] uppercase">Lady Isolde</span>
+                                <span class="text-[10px] text-[#facc15] font-black">⭐⭐⭐⭐⭐</span>
+                            </div>
+                        </div>
+                        <div class="bg-white/20 p-3 rounded-2xl border-4 border-transparent flex items-center gap-4 opacity-60 hover:opacity-100 transition-all">
+                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Bjorn" class="w-16 h-16 rounded-xl bg-black/20 border-2 border-[#3d2b1f]/20">
+                            <div class="flex flex-col">
+                                <span class="text-xs font-black text-[#3d2b1f] uppercase">Bjorn Ironside</span>
+                                <span class="text-[10px] text-[#3d2b1f]/40 font-black">⭐⭐⭐⭐</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="bg-[#3d2b1f] text-white font-black py-4 rounded-2xl uppercase text-[10px] tracking-widest shadow-2xl">Back</button>
+                </div>
+
+                <!-- Center Hero View -->
+                <div class="flex-1 relative flex items-center justify-center">
+                    <!-- Hero Image Placeholder -->
+                    <div class="w-full h-full bg-gradient-to-t from-black/60 to-transparent absolute inset-0 rounded-[60px]"></div>
+                    <div class="z-10 flex flex-col items-center gap-8">
+                        <h3 class="text-4xl font-black text-white uppercase tracking-widest drop-shadow-[0_0_20px_rgba(250,204,21,0.5)]">Lord Aethelgard</h3>
+                        <!-- Equipment Slots -->
+                        <div class="grid grid-cols-2 gap-20">
+                            <div class="flex flex-col gap-20">
+                                <div class="w-16 h-16 bg-black/60 rounded-xl border-2 border-[#facc15] flex items-center justify-center text-2xl shadow-inner">🛡️</div>
+                                <div class="w-16 h-16 bg-black/60 rounded-xl border-2 border-[#facc15] flex items-center justify-center text-2xl shadow-inner">⚔️</div>
+                            </div>
+                            <div class="flex flex-col gap-20">
+                                <div class="w-16 h-16 bg-black/60 rounded-xl border-2 border-[#facc15] flex items-center justify-center text-2xl shadow-inner">🧢</div>
+                                <div class="w-16 h-16 bg-black/60 rounded-xl border-2 border-[#facc15] flex items-center justify-center text-2xl shadow-inner">🧥</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Stats Panel -->
+                <div class="w-80 bg-[#e5d5b7] rounded-[40px] border-4 border-[#3d2b1f] p-8 flex flex-col gap-8 shadow-2xl">
+                    <div class="text-center border-b-4 border-[#3d2b1f]/20 pb-4">
+                        <span class="text-xs font-black text-[#3d2b1f] uppercase tracking-widest">Chronicle</span>
+                    </div>
+                    <div class="space-y-6">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-black text-[#3d2b1f]/60 uppercase">Level</span>
+                            <span class="text-sm font-black text-[#3d2b1f]">45/50</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-black text-[#3d2b1f]/60 uppercase">Might</span>
+                            <span class="text-sm font-black text-[#3d2b1f]">24,500</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-black text-[#3d2b1f]/60 uppercase">Armor</span>
+                            <span class="text-sm font-black text-[#3d2b1f]">18,200</span>
+                        </div>
+                    </div>
+                    <div class="mt-auto flex flex-col gap-4">
+                        <button class="w-full bg-blue-600 text-white font-black py-4 rounded-2xl uppercase text-xs tracking-widest shadow-2xl hover:scale-105 transition-all">Level Up</button>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button class="bg-[#3d2b1f] text-white p-2 rounded-lg text-[8px] font-black uppercase">Equip</button>
+                            <button class="bg-[#3d2b1f] text-white p-2 rounded-lg text-[8px] font-black uppercase">Skills</button>
+                            <button class="bg-[#3d2b1f] text-white p-2 rounded-lg text-[8px] font-black uppercase">Order</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Items & Shop Section (Reference-Matched) -->
+    <div id="items-panel" class="hidden fixed inset-0 z-[80000] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fadeIn pointer-events-auto">
+        <div class="relative w-full max-w-5xl h-[80vh] bg-[#3d2b1f] border-4 border-[#facc15] rounded-[40px] shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
+            <div class="bg-gradient-to-b from-[#475569] to-[#1e293b] p-4 border-b-2 border-[#facc15] flex justify-between items-center px-10">
+                <h2 class="text-xl font-black text-[#facc15] uppercase tracking-widest italic">Items and Shop</h2>
+                <button onclick="document.getElementById('items-panel').classList.add('hidden')" class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+            </div>
+            <div class="flex-1 flex overflow-hidden">
+                <!-- Sidebar -->
+                <div class="w-40 bg-[#0f172a] border-r-2 border-[#facc15]/20 p-4 flex flex-col gap-3">
+                    <button class="w-full py-4 rounded-xl bg-[#facc15] text-[#0f172a] font-black uppercase text-[10px] tracking-widest">All Items</button>
+                    <button class="w-full py-4 rounded-xl bg-white/5 text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white">Speedups</button>
+                    <button class="w-full py-4 rounded-xl bg-white/5 text-white/40 font-black uppercase text-[10px] tracking-widest hover:text-white">Resources</button>
+                </div>
+                <!-- Inventory Grid -->
+                <div class="flex-1 p-8 grid grid-cols-5 gap-4 overflow-y-auto custom-scrollbar">
+                    <!-- Item Cells -->
+                    <div class="aspect-square bg-black/40 rounded-2xl border-2 border-[#facc15]/20 p-2 flex flex-col items-center justify-center relative group cursor-pointer hover:border-[#facc15] transition-all">
+                        <span class="text-4xl">🪵</span>
+                        <span class="absolute bottom-2 right-2 text-[10px] font-black text-[#facc15]">x50</span>
+                    </div>
+                    <div class="aspect-square bg-black/40 rounded-2xl border-2 border-[#facc15]/20 p-2 flex flex-col items-center justify-center relative group cursor-pointer hover:border-[#facc15] transition-all">
+                        <span class="text-4xl">⌛</span>
+                        <span class="absolute bottom-2 right-2 text-[10px] font-black text-[#facc15]">x12</span>
+                    </div>
+                    <div class="aspect-square bg-black/40 rounded-2xl border-2 border-[#facc15]/20 p-2 flex flex-col items-center justify-center relative group cursor-pointer hover:border-[#facc15] transition-all">
+                        <span class="text-4xl">💰</span>
+                        <span class="absolute bottom-2 right-2 text-[10px] font-black text-[#facc15]">x5</span>
+                    </div>
+                </div>
+                <!-- Item Details -->
+                <div class="w-80 bg-black/40 border-l-2 border-[#facc15]/20 p-8 flex flex-col items-center gap-6">
+                    <div class="w-32 h-32 bg-indigo-600/20 rounded-3xl border-2 border-indigo-500/40 flex items-center justify-center text-6xl shadow-2xl">📯</div>
+                    <div class="text-center">
+                        <h3 class="text-xl font-black text-white uppercase tracking-widest">Gilded Lion Horn</h3>
+                        <span class="text-[10px] text-indigo-400 font-bold uppercase">(Epic Level)</span>
+                    </div>
+                    <p class="text-xs text-white/60 text-center leading-relaxed">A horn crafted from pure gold, used by commanders to rally troops during desperate sieges. Increases all marching unit speed by 25% for 4 hours.</p>
+                    <button class="w-full bg-[#facc15] text-[#0f172a] font-black py-4 rounded-2xl uppercase text-xs tracking-widest shadow-2xl hover:scale-105 transition-all mt-auto">Use Item</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Quests Section: Quests & Chronicles (Reference-Matched) -->
+    <div id="quests-panel" class="hidden fixed inset-0 z-[80000] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fadeIn pointer-events-auto">
+        <div class="relative w-full max-w-6xl h-[85vh] bg-[#3d2b1f] border-4 border-[#facc15] rounded-[48px] shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
+            <div class="bg-gradient-to-b from-[#475569] to-[#1e293b] p-6 border-b-2 border-[#facc15] flex justify-between items-center px-10">
+                <h2 class="text-3xl font-black text-[#facc15] uppercase tracking-[0.2em] italic mx-auto">Quests & Chronicles</h2>
+                <button onclick="document.getElementById('quests-panel').classList.add('hidden')" class="absolute right-8 top-6 w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl text-[#facc15] border border-[#facc15]/30 hover:bg-[#facc15] hover:text-[#0f172a] transition-all">✕</button>
+            </div>
+            <div class="flex-1 flex overflow-hidden p-8 gap-8">
+                <!-- Sidebar Tabs -->
+                <div class="w-40 flex flex-col gap-4">
+                    <button class="flex flex-col items-center gap-2 group">
+                        <div class="w-24 h-24 bg-blue-900/40 border-4 border-blue-500 rounded-3xl flex flex-col items-center justify-center text-white shadow-2xl">
+                            <span class="text-4xl">🏰</span>
+                            <span class="text-[10px] font-black uppercase mt-1">Kingdom</span>
+                        </div>
+                    </button>
+                    <button class="flex flex-col items-center gap-2 group opacity-60">
+                        <div class="w-24 h-24 bg-[#3d2b1f] border-4 border-[#3d2b1f]/40 rounded-3xl flex flex-col items-center justify-center text-white shadow-2xl">
+                            <span class="text-4xl">🛡️</span>
+                            <span class="text-[10px] font-black uppercase mt-1">Alliance</span>
+                        </div>
+                    </button>
+                    <button class="flex flex-col items-center gap-2 group opacity-60">
+                        <div class="w-24 h-24 bg-[#3d2b1f] border-4 border-[#3d2b1f]/40 rounded-3xl flex flex-col items-center justify-center text-white shadow-2xl">
+                            <span class="text-4xl">☀️</span>
+                            <span class="text-[10px] font-black uppercase mt-1">Daily</span>
+                        </div>
+                    </button>
+                </div>
+                <!-- Quest Cards Grid -->
+                <div class="flex-1 grid grid-cols-2 gap-6 overflow-y-auto custom-scrollbar">
+                    <div class="bg-[#e5d5b7] border-4 border-green-600 rounded-[32px] p-6 flex flex-col items-center gap-4 relative shadow-2xl">
+                        <div class="absolute -top-3 bg-green-600 text-white px-6 py-1 rounded-full text-[10px] font-black uppercase">Completed</div>
+                        <h4 class="text-lg font-black text-[#3d2b1f] uppercase text-center">Bounty: Mountain Ogre</h4>
+                        <div class="w-32 h-32 bg-white/20 rounded-full flex items-center justify-center text-6xl opacity-40">👹</div>
+                        <div class="w-full bg-[#3d2b1f]/10 h-6 rounded-full overflow-hidden border-2 border-[#3d2b1f]/20 relative">
+                            <div class="bg-green-600 h-full w-full"></div>
+                            <span class="absolute inset-0 flex items-center justify-center text-[10px] font-black text-white">10/10</span>
+                        </div>
+                        <div class="flex gap-4">
+                            <div class="flex flex-col items-center">
+                                <span class="text-[10px] font-black text-[#3d2b1f]/40 uppercase">Rewards</span>
+                                <div class="flex gap-2 mt-1">
+                                    <div class="w-10 h-10 bg-[#3d2b1f]/10 rounded-lg flex items-center justify-center text-xl">💰</div>
+                                    <div class="w-10 h-10 bg-[#3d2b1f]/10 rounded-lg flex items-center justify-center text-xl">📦</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-[#e5d5b7] border-4 border-[#facc15] rounded-[32px] p-6 flex flex-col items-center gap-4 relative shadow-2xl">
+                        <h4 class="text-lg font-black text-[#3d2b1f] uppercase text-center">Build 10 Farms</h4>
+                        <div class="w-32 h-32 bg-white/20 rounded-full flex items-center justify-center text-6xl">🌾</div>
+                        <div class="w-full bg-[#3d2b1f]/10 h-6 rounded-full overflow-hidden border-2 border-[#3d2b1f]/20 relative">
+                            <div class="bg-orange-500 h-full w-[60%]"></div>
+                            <span class="absolute inset-0 flex items-center justify-center text-[10px] font-black text-[#3d2b1f]">6/10</span>
+                        </div>
+                        <button class="bg-[#facc15] text-[#0f172a] font-black px-10 py-2 rounded-xl text-[10px] uppercase shadow-lg">In Progress</button>
+                    </div>
+                </div>
+                <!-- Quest Detail Panel -->
+                <div class="w-80 bg-[#e5d5b7]/90 rounded-[40px] border-4 border-[#3d2b1f]/20 p-8 flex flex-col shadow-2xl relative">
+                    <div class="flex items-center gap-4 mb-6">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Advisor" class="w-16 h-16 rounded-2xl bg-white border-2 border-[#3d2b1f]/20">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-black text-[#3d2b1f] uppercase">Quest Giver</span>
+                            <span class="text-[10px] text-[#3d2b1f]/60 font-bold italic">Elderly Advisor</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-[#3d2b1f]/80 leading-relaxed italic mb-8">"The empire grows by every grain of wheat. Ensure our granaries are full before the winter moon rises."</p>
+                    <div class="space-y-4 mb-8">
+                        <div class="flex items-center gap-3">
+                            <span class="text-green-600">✅</span>
+                            <span class="text-[10px] font-black text-[#3d2b1f] uppercase">Build 10+ Farms</span>
+                        </div>
+                    </div>
+                    <div class="mt-auto flex flex-col gap-3">
+                        <button class="w-full bg-green-600 text-white font-black py-4 rounded-2xl uppercase text-xs tracking-widest shadow-2xl">Claim Reward</button>
+                        <button class="w-full bg-[#3d2b1f] text-white font-black py-4 rounded-2xl uppercase text-xs tracking-widest shadow-2xl">View on Map</button>
+                    </div>
+                </div>
+            </div>
+            <!-- Bottom Milestone Tracker -->
+            <div class="bg-black/40 p-8 border-t-2 border-[#facc15]/20 flex flex-col items-center gap-4">
+                <div class="flex justify-between w-full max-w-4xl px-4 text-[10px] font-black text-white/40 uppercase tracking-widest">
+                    <span>25</span>
+                    <span>50</span>
+                    <span>75</span>
+                    <span>100</span>
+                </div>
+                <div class="w-full max-w-4xl h-4 bg-white/5 rounded-full overflow-hidden border-2 border-white/10 relative">
+                    <div class="bg-indigo-600 h-full w-[75%] shadow-[0_0_20px_rgba(79,70,229,0.5)]"></div>
+                    <!-- Reward Icons -->
+                    <div class="absolute inset-0 flex justify-between px-20">
+                        <div class="w-8 h-8 -translate-y-2 bg-slate-800 border-2 border-white/20 rounded-lg flex items-center justify-center grayscale text-sm">📦</div>
+                        <div class="w-8 h-8 -translate-y-2 bg-slate-800 border-2 border-white/20 rounded-lg flex items-center justify-center grayscale text-sm">📦</div>
+                        <div class="w-10 h-10 -translate-y-3 bg-[#facc15] border-2 border-white rounded-lg flex items-center justify-center text-lg shadow-[0_0_20px_rgba(250,204,21,0.5)]">🎁</div>
+                        <div class="w-8 h-8 -translate-y-2 bg-slate-800 border-2 border-white/20 rounded-lg flex items-center justify-center grayscale text-sm">📦</div>
+                    </div>
+                </div>
+                <span class="text-[10px] font-black text-[#facc15] uppercase tracking-widest mt-2">Daily Activity Milestones</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="/StateManager.js"></script>
+    <script src="/CommanderPanel.js"></script>
+    <script src="/ui-effects.js"></script>
+    <script src="/game.js"></script>
 </body>
 </html>
-创新

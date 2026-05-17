@@ -7,4 +7,4 @@ const CampaignProgressSchema = new mongoose.Schema({
 });
 
 module.exports = mongoose.model('CampaignProgress', CampaignProgressSchema);
-创新
+

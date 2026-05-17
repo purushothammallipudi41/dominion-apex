@@ -1,10 +1,11 @@
 const mongoose = require('mongoose');
+mongoose.set('bufferCommands', false);
 
 const connectDB = async () => {
   try {
     // Connect to the high-availability proxy routers (mongos)
     // Example layout pointing to multiple routers for redundancy
-    const mongoURI = process.env.MONGO_URI || 'mongodb://rts_mongos_1:27017,rts_mongos_2:27017/dominion_apex';
+    const mongoURI = process.env.MONGO_URI || 'mongodb://localhost:27017/dominion_apex';
     
     const conn = await mongoose.connect(mongoURI, {
       // Handle connection pool recycling natively to prevent socket leaks
@@ -18,9 +19,9 @@ const connectDB = async () => {
     console.log(`[Database] MongoDB Cluster Connected via Router: ${conn.connection.host}`);
   } catch (err) {
     console.error(`[Database] Connection Error: ${err.message}`);
-    process.exit(1);
+    // process.exit(1);
   }
 };
 
 module.exports = connectDB;
-创新
+

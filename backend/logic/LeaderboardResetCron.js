@@ -21,6 +21,11 @@ module.exports = (io) => {
     // 2. Midnight Reset Sequence at 00:00
     cron.schedule('0 0 * * *', async () => {
         console.log('[Competitive] Executing Leaderboard Reset Protocol...');
+        
+        // 3. ECONOMIC AUDIT EXECUTION
+        const { performEconomicAudit } = require('./LiveOpsEngine');
+        await performEconomicAudit();
+
         const session = await mongoose.startSession();
         session.startTransaction();
 
@@ -108,4 +113,4 @@ module.exports = (io) => {
         }
     });
 };
-创新
+

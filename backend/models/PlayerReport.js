@@ -9,4 +9,4 @@ const PlayerReportSchema = new mongoose.Schema({
 });
 
 module.exports = mongoose.model('PlayerReport', PlayerReportSchema);
-创新
+

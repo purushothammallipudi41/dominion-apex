@@ -12,4 +12,4 @@ const LeaderboardSeasonSchema = new mongoose.Schema({
 });
 
 module.exports = mongoose.model('LeaderboardSeason', LeaderboardSeasonSchema);
-创新
+

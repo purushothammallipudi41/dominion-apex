@@ -27,4 +27,4 @@ function censorText(rawMessage) {
 }
 
 module.exports = { censorText };
-创新
+
